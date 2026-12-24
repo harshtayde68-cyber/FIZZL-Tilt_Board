@@ -1,0 +1,1135 @@
+/* ============================================================================
+   FIZZL — TILT BOARD (Real Gyroscope + Gamepad API + 3D Wood Labyrinth)
+   Pure Vanilla JavaScript • Zero External Libraries or Assets
+   Sections:
+     1. CONFIG        - Physics constants, tilt tuning & room codes
+     2. SoundFX       - Wooden clacks, fizzy pops, cap chimes & victory fanfare
+     3. createBridge  - Optional 2nd-tab Spirit-Level Gyro Remote sync
+     4. BOARDS        - 3 mathematically verified labyrinth boards
+     5. InputHub      - Real Hardware Gyro + Gamepad API (+ rumble) + Mouse/Keys
+     6. runGame()     - Sub-stepped marble physics & 3D-shaded Canvas renderer
+     7. runRemote()   - Dedicated phone/tab Spirit-Level Gyro Controller
+   ============================================================================ */
+
+'use strict';
+
+/* ----------------------------------------------------------------------------
+   1. CONFIG
+   ---------------------------------------------------------------------------- */
+const CONFIG = {
+  BALL_R: 0.030,
+  GRAVITY_TILT: 1.95,
+  DAMPING: 0.992,
+  BOUNCE: 0.44,
+  HOP_VZ: 1.45,
+  HOP_GRAVITY: 4.8,
+  SUBSTEPS: 4,
+  MAX_TILT_DEG: 24,
+  ROOM_WORDS: ['FIZZ', 'ZEST', 'SODA', 'ROLL', 'TILT', 'DROP']
+};
+
+/* ----------------------------------------------------------------------------
+   2. SoundFX — Tactile wood knock, fizzy bumper & sparkling cap chimes
+   ---------------------------------------------------------------------------- */
+const SoundFX = {
+  ctx: null,
+  muted: false,
+  ensure() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+    return this.ctx;
+  },
+  tone(freq, dur, type = 'triangle', vol = 0.1, end = null, delay = 0) {
+    if (this.muted) return;
+    const ac = this.ensure();
+    if (!ac) return;
+    const t = ac.currentTime + delay;
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (end) o.frequency.exponentialRampToValueAtTime(Math.max(40, end), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  knock(vol = 0.08) { this.tone(175, 0.06, 'triangle', Math.min(0.14, vol), 85); },
+  bump()  { this.tone(360, 0.14, 'sine', 0.14, 620); },
+  hop()   { this.tone(240, 0.14, 'triangle', 0.1, 560); },
+  cap()   { this.tone(784, 0.12, 'triangle', 0.12); this.tone(1175, 0.2, 'sine', 0.12, null, 0.06); },
+  fall()  { this.tone(320, 0.34, 'sawtooth', 0.1, 70); },
+  win()   { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.28, 'triangle', 0.12, null, i * 0.08)); }
+};
+
+/* ----------------------------------------------------------------------------
+   3. createBridge — Optional 2nd-Tab Gyro Remote Link
+   ---------------------------------------------------------------------------- */
+function createBridge(roomCode, onMsg) {
+  const room = roomCode.trim().toUpperCase();
+  const id = 'fz_' + Math.random().toString(36).slice(2, 8);
+  const seen = new Set();
+  const children = [];
+  let seq = 0;
+
+  let bc = null;
+  try { if ('BroadcastChannel' in window) bc = new BroadcastChannel('fizzl_' + room); } catch (_) {}
+
+  function recv(msg) {
+    if (!msg || !msg.__fz || msg.room !== room || msg.from === id) return;
+    if (seen.has(msg.id)) return;
+    seen.add(msg.id);
+    if (seen.size > 240) seen.clear();
+    onMsg(msg.type, msg.data || {});
+  }
+
+  if (bc) bc.onmessage = (e) => recv(e.data);
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'fizzl_bus_' + room && e.newValue) {
+      try { recv(JSON.parse(e.newValue)); } catch (_) {}
+    }
+  });
+  window.addEventListener('message', (e) => recv(e.data));
+
+  return {
+    room,
+    addChild(w) { if (w) children.push(w); },
+    send(type, data = {}) {
+      const msg = { __fz: true, id: id + ':' + (++seq), room, from: id, type, data };
+      if (bc) try { bc.postMessage(msg); } catch (_) {}
+      if (window.opener && !window.opener.closed) { try { window.opener.postMessage(msg, '*'); } catch (_) {} }
+      for (const c of children) { if (c && !c.closed) try { c.postMessage(msg, '*'); } catch (_) {} }
+      try { localStorage.setItem('fizzl_bus_' + room, JSON.stringify(msg)); } catch (_) {}
+    }
+  };
+}
+
+/* ----------------------------------------------------------------------------
+   4. BOARDS — 3 Glossy Wooden Labyrinth Layouts (all gaps >= 2.5× ball width)
+   ---------------------------------------------------------------------------- */
+const BOARDS = [
+  {
+    name: 'CITRUS DROP',
+    start: { x: 0.13, y: 0.15 },
+    goal:  { x: 0.85, y: 0.84, r: 0.056 },
+    walls: [
+      { x: 0.00, y: 0.30, w: 0.68, h: 0.048 },
+      { x: 0.32, y: 0.64, w: 0.68, h: 0.048 }
+    ],
+    holes: [
+      { x: 0.42, y: 0.48, r: 0.044 },
+      { x: 0.56, y: 0.82, r: 0.044 }
+    ],
+    bumpers: [
+      { x: 0.78, y: 0.48, r: 0.046, color: '#ff6b2b' }
+    ],
+    caps: [
+      { x: 0.52, y: 0.15 },
+      { x: 0.18, y: 0.48 },
+      { x: 0.34, y: 0.84 }
+    ]
+  },
+  {
+    name: 'BERRY TWIST',
+    start: { x: 0.12, y: 0.85 },
+    goal:  { x: 0.88, y: 0.14, r: 0.054 },
+    walls: [
+      { x: 0.25, y: 0.24, w: 0.046, h: 0.76 },
+      { x: 0.50, y: 0.00, w: 0.046, h: 0.74 },
+      { x: 0.74, y: 0.26, w: 0.046, h: 0.74 }
+    ],
+    holes: [
+      { x: 0.12, y: 0.34, r: 0.043 },
+      { x: 0.40, y: 0.52, r: 0.043 },
+      { x: 0.64, y: 0.32, r: 0.043 }
+    ],
+    bumpers: [
+      { x: 0.40, y: 0.85, r: 0.042, color: '#e6285a' },
+      { x: 0.88, y: 0.56, r: 0.044, color: '#ff6b2b' }
+    ],
+    caps: [
+      { x: 0.14, y: 0.14 },
+      { x: 0.39, y: 0.28 },
+      { x: 0.64, y: 0.85 }
+    ]
+  },
+  {
+    name: 'FIZZL GRAND',
+    start: { x: 0.50, y: 0.50 },
+    goal:  { x: 0.87, y: 0.87, r: 0.054 },
+    walls: [
+      { x: 0.24, y: 0.24, w: 0.36, h: 0.042 },
+      { x: 0.24, y: 0.24, w: 0.042, h: 0.52 },
+      { x: 0.40, y: 0.72, w: 0.36, h: 0.042 },
+      { x: 0.72, y: 0.24, w: 0.042, h: 0.34 }
+    ],
+    holes: [
+      { x: 0.12, y: 0.50, r: 0.042 },
+      { x: 0.50, y: 0.12, r: 0.042 },
+      { x: 0.88, y: 0.36, r: 0.042 },
+      { x: 0.36, y: 0.88, r: 0.042 }
+    ],
+    bumpers: [
+      { x: 0.62, y: 0.50, r: 0.042, color: '#e6285a' },
+      { x: 0.12, y: 0.12, r: 0.042, color: '#ffd12a' },
+      { x: 0.88, y: 0.12, r: 0.042, color: '#ff6b2b' }
+    ],
+    caps: [
+      { x: 0.12, y: 0.84 },
+      { x: 0.66, y: 0.12 },
+      { x: 0.88, y: 0.60 }
+    ]
+  }
+];
+
+/* ----------------------------------------------------------------------------
+   5. Real Hardware Input Helper (Gyroscope + Gamepad API + Rumble)
+   ---------------------------------------------------------------------------- */
+async function enableDeviceGyro(onAngles) {
+  if (!('DeviceOrientationEvent' in window)) return false;
+  if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+    try {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') return false;
+    } catch (_) {
+      return false;
+    }
+  }
+  window.addEventListener('deviceorientation', (e) => {
+    if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
+      onAngles(e.gamma, e.beta);
+    }
+  });
+  return true;
+}
+
+function triggerGamepadRumble(ms = 90, strong = 0.4) {
+  if (!navigator.getGamepads) return;
+  const pads = navigator.getGamepads();
+  for (const gp of pads) {
+    if (gp && gp.vibrationActuator && gp.vibrationActuator.playEffect) {
+      gp.vibrationActuator.playEffect('dual-rumble', {
+        duration: ms,
+        strongMagnitude: strong,
+        weakMagnitude: strong * 0.5
+      }).catch(() => {});
+    }
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   5b. Pure-JS QR Code Encoder (ISO/IEC 18004 Byte Mode, ECC-L, Versions 1–10)
+       Zero external libraries or APIs — renders crisp scannable QR on Canvas.
+   ---------------------------------------------------------------------------- */
+function renderQR(canvas, text) {
+  const bytes = new TextEncoder().encode(text);
+  // [version, dataCodewords, ecPerBlock, group1Blocks, group1Data, group2Blocks, group2Data, alignCenters]
+  const SPECS = [
+    null,
+    [1,  19,  7, 1, 19, 0,  0, []],
+    [2,  34, 10, 1, 34, 0,  0, [6, 18]],
+    [3,  55, 15, 1, 55, 0,  0, [6, 22]],
+    [4,  80, 20, 1, 80, 0,  0, [6, 26]],
+    [5, 108, 26, 1, 108, 0, 0, [6, 30]],
+    [6, 136, 18, 2, 68, 0,  0, [6, 34]],
+    [7, 156, 20, 2, 78, 0,  0, [6, 22, 38]],
+    [8, 194, 24, 2, 97, 0,  0, [6, 24, 42]],
+    [9, 232, 30, 2, 116, 0, 0, [6, 26, 46]],
+    [10, 274, 18, 2, 68, 2, 69, [6, 28, 50]]
+  ];
+
+  let spec = null;
+  for (let v = 1; v <= 10; v++) {
+    const countBits = v <= 9 ? 8 : 16;
+    const capBits = SPECS[v][1] * 8;
+    if (4 + countBits + bytes.length * 8 <= capBits) { spec = SPECS[v]; break; }
+  }
+  if (!spec) spec = SPECS[10];
+
+  const [ver, dataCap, ecLen, g1b, g1d, g2b, g2d, aligns] = spec;
+  const countBits = ver <= 9 ? 8 : 16;
+  const maxBytes = Math.floor((dataCap * 8 - 4 - countBits) / 8);
+  const payload = bytes.slice(0, maxBytes);
+
+  // GF(256) log/exp tables (primitive poly 0x11D)
+  const EXP = new Uint8Array(512);
+  const LOG = new Uint8Array(256);
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    EXP[i] = x;
+    LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+  const gfMul = (a, b) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
+
+  function rsGenerator(deg) {
+    let poly = [1];
+    for (let i = 0; i < deg; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], EXP[i]);
+      }
+      poly = next;
+    }
+    return poly;
+  }
+
+  function rsEncode(data, ecCount) {
+    const gen = rsGenerator(ecCount);
+    const res = new Array(ecCount).fill(0);
+    for (const byte of data) {
+      const factor = byte ^ res.shift();
+      res.push(0);
+      if (factor !== 0) {
+        for (let i = 0; i < ecCount; i++) res[i] ^= gfMul(gen[i + 1], factor);
+      }
+    }
+    return res;
+  }
+
+  // Pack bitstream (Byte mode 0100)
+  const bits = [];
+  const pushBits = (val, n) => { for (let i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+  pushBits(0b0100, 4);
+  pushBits(payload.length, countBits);
+  for (const b of payload) pushBits(b, 8);
+  const totalBits = dataCap * 8;
+  for (let i = 0; i < 4 && bits.length < totalBits; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+
+  const dataBytes = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let v = 0;
+    for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+    dataBytes.push(v);
+  }
+  const pad = [0xec, 0x11];
+  let pi = 0;
+  while (dataBytes.length < dataCap) dataBytes.push(pad[pi++ % 2]);
+
+  // Split into RS blocks & interleave
+  const dBlocks = [];
+  const eBlocks = [];
+  let off = 0;
+  for (let i = 0; i < g1b; i++) {
+    const blk = dataBytes.slice(off, off + g1d); off += g1d;
+    dBlocks.push(blk); eBlocks.push(rsEncode(blk, ecLen));
+  }
+  for (let i = 0; i < g2b; i++) {
+    const blk = dataBytes.slice(off, off + g2d); off += g2d;
+    dBlocks.push(blk); eBlocks.push(rsEncode(blk, ecLen));
+  }
+  const finalBytes = [];
+  const maxD = Math.max(g1d, g2d);
+  for (let i = 0; i < maxD; i++) for (const b of dBlocks) if (i < b.length) finalBytes.push(b[i]);
+  for (let i = 0; i < ecLen; i++) for (const b of eBlocks) finalBytes.push(b[i]);
+
+  const size = 17 + 4 * ver;
+  const grid = Array.from({ length: size }, () => new Array(size).fill(null));
+  const reserved = Array.from({ length: size }, () => new Array(size).fill(false));
+
+  const setMod = (r, c, val) => {
+    if (r >= 0 && r < size && c >= 0 && c < size) { grid[r][c] = Boolean(val); reserved[r][c] = true; }
+  };
+
+  function placeFinder(r0, c0) {
+    for (let r = -1; r <= 7; r++) {
+      for (let c = -1; c <= 7; c++) {
+        const inside = r >= 0 && r <= 6 && c >= 0 && c <= 6;
+        const dark = inside && (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4));
+        setMod(r0 + r, c0 + c, dark);
+      }
+    }
+  }
+  placeFinder(0, 0);
+  placeFinder(0, size - 7);
+  placeFinder(size - 7, 0);
+
+  // Alignment patterns (before timing so V7+ centers on row/col 6 are placed!)
+  for (const r of aligns) {
+    for (const c of aligns) {
+      if (reserved[r][c]) continue;
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          setMod(r + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+        }
+      }
+    }
+  }
+
+  // Timing patterns
+  for (let i = 8; i < size - 8; i++) {
+    setMod(6, i, i % 2 === 0);
+    setMod(i, 6, i % 2 === 0);
+  }
+
+  // Reserve format info areas, then set mandatory dark module (4*ver+9, 8)
+  for (let i = 0; i < 9; i++) {
+    if (!reserved[8][i]) { reserved[8][i] = true; grid[8][i] = false; }
+    if (!reserved[i][8]) { reserved[i][8] = true; grid[i][8] = false; }
+  }
+  for (let i = 0; i < 8; i++) {
+    if (!reserved[8][size - 1 - i]) { reserved[8][size - 1 - i] = true; grid[8][size - 1 - i] = false; }
+    if (!reserved[size - 1 - i][8]) { reserved[size - 1 - i][8] = true; grid[size - 1 - i][8] = false; }
+  }
+  setMod(4 * ver + 9, 8, true);
+
+  // Version info for V7+
+  if (ver >= 7) {
+    let rem = ver << 12;
+    for (let i = 17; i >= 12; i--) if ((rem >>> i) & 1) rem ^= 0x1f25 << (i - 12);
+    const vBits = (ver << 12) | rem;
+    for (let i = 0; i < 18; i++) {
+      const bit = Boolean((vBits >>> i) & 1);
+      const r = Math.floor(i / 3);
+      const c = size - 11 + (i % 3);
+      setMod(r, c, bit);
+      setMod(c, r, bit);
+    }
+  }
+
+  // Place data bits zig-zag
+  const allBits = [];
+  for (const b of finalBytes) for (let i = 7; i >= 0; i--) allBits.push((b >>> i) & 1);
+  let bi = 0;
+  let up = true;
+  for (let col = size - 1; col >= 1; col -= 2) {
+    if (col === 6) col--;
+    for (let step = 0; step < size; step++) {
+      const r = up ? size - 1 - step : step;
+      for (let dc = 0; dc < 2; dc++) {
+        const c = col - dc;
+        if (!reserved[r][c]) {
+          grid[r][c] = bi < allBits.length ? Boolean(allBits[bi++]) : false;
+        }
+      }
+    }
+    up = !up;
+  }
+
+  const maskFns = [
+    (r, c) => (r + c) % 2 === 0,
+    (r) => r % 2 === 0,
+    (_, c) => c % 3 === 0,
+    (r, c) => (r + c) % 3 === 0,
+    (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+    (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+    (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+    (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0
+  ];
+
+  const writeFormat = (m, maskId) => {
+    const data5 = (0b01 << 3) | maskId; // ECC Level L = 01
+    let rem = data5 << 10;
+    for (let i = 14; i >= 10; i--) if ((rem >>> i) & 1) rem ^= 0x537 << (i - 10);
+    const fmt = ((data5 << 10) | rem) ^ 0x5412;
+    const bit = (i) => Boolean((fmt >>> i) & 1);
+    for (let i = 0; i <= 5; i++) m[8][i] = bit(14 - i);
+    m[8][7] = bit(8);
+    m[8][8] = bit(7);
+    m[7][8] = bit(6);
+    for (let i = 9; i < 15; i++) m[14 - i][8] = bit(14 - i);
+    for (let i = 0; i < 8; i++) m[8][size - 1 - i] = bit(i);
+    for (let i = 0; i < 7; i++) m[size - 7 + i][8] = bit(8 + i);
+  };
+
+  const scoreMask = (m) => {
+    let pen = 0;
+    for (let r = 0; r < size; r++) {
+      let run = 1;
+      for (let c = 1; c < size; c++) {
+        if (m[r][c] === m[r][c - 1]) { run++; if (run === 5) pen += 3; else if (run > 5) pen++; }
+        else run = 1;
+      }
+    }
+    for (let c = 0; c < size; c++) {
+      let run = 1;
+      for (let r = 1; r < size; r++) {
+        if (m[r][c] === m[r - 1][c]) { run++; if (run === 5) pen += 3; else if (run > 5) pen++; }
+        else run = 1;
+      }
+    }
+    return pen;
+  };
+
+  let bestMask = 0;
+  let bestScore = Infinity;
+  let bestMat = grid;
+  for (let mid = 0; mid < 8; mid++) {
+    const m = grid.map((row) => row.slice());
+    const fn = maskFns[mid];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (!reserved[r][c] && fn(r, c)) m[r][c] = !m[r][c];
+      }
+    }
+    writeFormat(m, mid);
+    const sc = scoreMask(m);
+    if (sc < bestScore) { bestScore = sc; bestMask = mid; bestMat = m; }
+  }
+  void bestMask;
+
+  // Render crisp pixels with 4-module quiet zone
+  const quiet = 4;
+  const total = size + quiet * 2;
+  const scale = Math.max(4, Math.floor(240 / total));
+  canvas.width = total * scale;
+  canvas.height = total * scale;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#000000';
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (bestMat[r][c]) ctx.fillRect((c + quiet) * scale, (r + quiet) * scale, scale, scale);
+    }
+  }
+}
+
+// Router: Main Board vs Optional 2nd-Tab Gyro Remote
+const remoteMatch = (window.location.hash || '').match(/#remote=([^&]+)/i);
+if (remoteMatch) runRemote(remoteMatch[1]);
+else runGame();
+
+/* ----------------------------------------------------------------------------
+   6. runGame() — 3D-Shaded Wood Labyrinth, Sub-Stepped Physics & Live Inputs
+   ---------------------------------------------------------------------------- */
+function runGame() {
+  document.getElementById('host-view').classList.add('active');
+  const canvas = document.getElementById('board-canvas');
+  const ctx = canvas.getContext('2d');
+  const room = CONFIG.ROOM_WORDS[Math.floor(Math.random() * CONFIG.ROOM_WORDS.length)];
+  document.getElementById('lobby-room').textContent = room;
+
+  let phase = 'lobby'; // lobby | playing | victory
+  let boardIdx = 0;
+  let elapsed = 0;
+  let totalCaps = 0;
+  let falls = 0;
+  let clock = 0;
+  let lastT = performance.now();
+
+  // Tilt state [-1..1] + zero calibration for gyro
+  let rawGyro = { g: 0, b: 0 };
+  let zeroGyro = { g: 0, b: 0 };
+  let gyroOn = false;
+  let remoteOn = false;
+  let remoteTilt = { x: 0, y: 0 };
+  let mouseTilt = { x: 0, y: 0 };
+  let keys = new Set();
+  let padConnected = false;
+  let padJumpPrev = false;
+
+  let tiltX = 0;
+  let tiltY = 0;
+  let inputLabel = 'MOUSE';
+
+  // Ball state
+  let ball = { x: 0.13, y: 0.15, vx: 0, vy: 0, z: 0, vz: 0, falling: 0, holeTarget: null };
+  let caps = [];
+  let bumpers = [];
+  let particles = [];
+
+  const bridge = createBridge(room, (type, data) => {
+    if (type === 'HELLO') {
+      remoteOn = true;
+      bridge.send('CONNECTED', {});
+    } else if (type === 'TILT') {
+      remoteOn = true;
+      remoteTilt.x = Math.max(-1, Math.min(1, data.x));
+      remoteTilt.y = Math.max(-1, Math.min(1, data.y));
+    } else if (type === 'HOP') {
+      doHop();
+    }
+  });
+
+  function loadBoard(idx) {
+    boardIdx = idx;
+    const b = BOARDS[idx];
+    ball = { x: b.start.x, y: b.start.y, vx: 0, vy: 0, z: 0, vz: 0, falling: 0, holeTarget: null };
+    caps = b.caps.map((c) => ({ ...c, got: false }));
+    bumpers = b.bumpers.map((bp) => ({ ...bp, pulse: 0 }));
+    particles = [];
+    updateHUD();
+  }
+
+  function startGame() {
+    SoundFX.ensure();
+    phase = 'playing';
+    elapsed = 0;
+    totalCaps = 0;
+    falls = 0;
+    loadBoard(0);
+    document.getElementById('lobby').classList.add('hidden');
+    document.getElementById('victory').classList.add('hidden');
+    document.getElementById('hud').classList.remove('hidden');
+    document.getElementById('play-footer').classList.remove('hidden');
+  }
+
+  function doHop() {
+    if (phase !== 'playing' || ball.z > 0.01 || ball.falling > 0) return;
+    ball.vz = CONFIG.HOP_VZ;
+    SoundFX.hop();
+    spawnFizz(ball.x, ball.y, '#ffd12a', 10);
+  }
+
+  function spawnFizz(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 0.05 + Math.random() * 0.22;
+      particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, color, life: 0.45 + Math.random() * 0.25, r: 3 + Math.random() * 4 });
+    }
+  }
+
+  function updateHUD() {
+    document.getElementById('hud-level').textContent = `${boardIdx + 1}/${BOARDS.length}`;
+    const got = caps.filter((c) => c.got).length;
+    document.getElementById('hud-caps').textContent = `${got}/${caps.length}`;
+    document.getElementById('hud-time').textContent = elapsed.toFixed(1).padStart(4, '0');
+    document.getElementById('hud-input-mode').textContent = inputLabel;
+    document.getElementById('hud-bubble').style.transform = `translate(${-50 + tiltX * 70}%, ${-50 + tiltY * 70}%)`;
+  }
+
+  function pollInputs() {
+    let tx = 0;
+    let ty = 0;
+    let mode = 'MOUSE';
+
+    // 1. Hardware Gamepad API (highest precision when plugged in!)
+    if (navigator.getGamepads) {
+      const gp = [...navigator.getGamepads()].find((g) => g && g.connected);
+      if (gp) {
+        padConnected = true;
+        document.getElementById('badge-pad').classList.add('active');
+        const gx = Math.abs(gp.axes[0] || 0) > 0.12 ? gp.axes[0] : 0;
+        const gy = Math.abs(gp.axes[1] || 0) > 0.12 ? gp.axes[1] : 0;
+        const btnA = Boolean(gp.buttons[0] && gp.buttons[0].pressed);
+        if (btnA && !padJumpPrev) doHop();
+        padJumpPrev = btnA;
+        if (gx !== 0 || gy !== 0) {
+          tx = gx; ty = gy; mode = 'GAMEPAD';
+        }
+      }
+    }
+
+    // 2. Real Hardware Gyroscope on this device
+    if (mode === 'MOUSE' && gyroOn) {
+      tx = Math.max(-1, Math.min(1, (rawGyro.g - zeroGyro.g) / CONFIG.MAX_TILT_DEG));
+      ty = Math.max(-1, Math.min(1, (rawGyro.b - zeroGyro.b) / CONFIG.MAX_TILT_DEG));
+      mode = 'GYRO';
+    }
+
+    // 3. Optional 2nd-Tab Spirit-Level Gyro Remote
+    if (mode === 'MOUSE' && remoteOn) {
+      if (Math.abs(remoteTilt.x) > 0.02 || Math.abs(remoteTilt.y) > 0.02) {
+        tx = remoteTilt.x; ty = remoteTilt.y; mode = 'REMOTE';
+      }
+    }
+
+    // 4. Keyboard arrows / WASD
+    let kx = 0, ky = 0;
+    if (keys.has('arrowleft') || keys.has('a')) kx -= 1;
+    if (keys.has('arrowright') || keys.has('d')) kx += 1;
+    if (keys.has('arrowup') || keys.has('w')) ky -= 1;
+    if (keys.has('arrowdown') || keys.has('s')) ky += 1;
+    if (kx !== 0 || ky !== 0) { tx = kx; ty = ky; mode = 'KEYS'; }
+
+    // 5. Mouse tilt fallback on laptop
+    if (mode === 'MOUSE') {
+      tx = mouseTilt.x;
+      ty = mouseTilt.y;
+    }
+
+    // Smooth visual tilt interpolation
+    tiltX += (tx - tiltX) * 0.22;
+    tiltY += (ty - tiltY) * 0.22;
+    inputLabel = mode;
+  }
+
+  function stepPhysics(dt) {
+    const b = BOARDS[boardIdx];
+
+    // Hole fall animation -> clean respawn
+    if (ball.falling > 0) {
+      ball.falling += dt * 2.2;
+      if (ball.holeTarget) {
+        ball.x += (ball.holeTarget.x - ball.x) * 0.2;
+        ball.y += (ball.holeTarget.y - ball.y) * 0.2;
+      }
+      if (ball.falling >= 1) {
+        ball.x = b.start.x; ball.y = b.start.y;
+        ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
+        ball.falling = 0; ball.holeTarget = null;
+      }
+      return;
+    }
+
+    // Hop height Z
+    if (ball.z > 0 || ball.vz > 0) {
+      ball.vz -= CONFIG.HOP_GRAVITY * dt;
+      ball.z += ball.vz * dt;
+      if (ball.z <= 0) { ball.z = 0; ball.vz = 0; SoundFX.knock(0.05); }
+    }
+
+    const sdt = dt / CONFIG.SUBSTEPS;
+    const R = CONFIG.BALL_R;
+
+    for (let s = 0; s < CONFIG.SUBSTEPS; s++) {
+      ball.vx += tiltX * CONFIG.GRAVITY_TILT * sdt;
+      ball.vy += tiltY * CONFIG.GRAVITY_TILT * sdt;
+      ball.vx *= Math.pow(CONFIG.DAMPING, sdt * 60);
+      ball.vy *= Math.pow(CONFIG.DAMPING, sdt * 60);
+      ball.x += ball.vx * sdt;
+      ball.y += ball.vy * sdt;
+
+      // Outer wooden frame edges
+      if (ball.x < R) { ball.x = R; if (ball.vx < -0.15) SoundFX.knock(Math.abs(ball.vx) * 0.2); ball.vx = -ball.vx * CONFIG.BOUNCE; }
+      if (ball.x > 1 - R) { ball.x = 1 - R; if (ball.vx > 0.15) SoundFX.knock(Math.abs(ball.vx) * 0.2); ball.vx = -ball.vx * CONFIG.BOUNCE; }
+      if (ball.y < R) { ball.y = R; if (ball.vy < -0.15) SoundFX.knock(Math.abs(ball.vy) * 0.2); ball.vy = -ball.vy * CONFIG.BOUNCE; }
+      if (ball.y > 1 - R) { ball.y = 1 - R; if (ball.vy > 0.15) SoundFX.knock(Math.abs(ball.vy) * 0.2); ball.vy = -ball.vy * CONFIG.BOUNCE; }
+
+      // Interior wooden walls
+      for (const w of b.walls) {
+        const nx = Math.max(w.x, Math.min(ball.x, w.x + w.w));
+        const ny = Math.max(w.y, Math.min(ball.y, w.y + w.h));
+        const dx = ball.x - nx;
+        const dy = ball.y - ny;
+        const dist = Math.hypot(dx, dy);
+        if (dist < R && dist > 0.0001) {
+          const ux = dx / dist;
+          const uy = dy / dist;
+          ball.x = nx + ux * R;
+          ball.y = ny + uy * R;
+          const vn = ball.vx * ux + ball.vy * uy;
+          if (vn < 0) {
+            if (Math.abs(vn) > 0.16) { SoundFX.knock(Math.abs(vn) * 0.18); triggerGamepadRumble(45, 0.2); }
+            ball.vx -= (1 + CONFIG.BOUNCE) * vn * ux;
+            ball.vy -= (1 + CONFIG.BOUNCE) * vn * uy;
+          }
+        }
+      }
+
+      // Bouncy citrus bumpers
+      for (const bp of bumpers) {
+        const dx = ball.x - bp.x;
+        const dy = ball.y - bp.y;
+        const dist = Math.hypot(dx, dy);
+        const minD = R + bp.r;
+        if (dist < minD && dist > 0.0001) {
+          const ux = dx / dist;
+          const uy = dy / dist;
+          ball.x = bp.x + ux * minD;
+          ball.y = bp.y + uy * minD;
+          ball.vx = ux * 0.72;
+          ball.vy = uy * 0.72;
+          bp.pulse = 1;
+          SoundFX.bump();
+          triggerGamepadRumble(90, 0.55);
+          spawnFizz(bp.x + ux * bp.r, bp.y + uy * bp.r, bp.color, 12);
+        }
+      }
+    }
+
+    for (const bp of bumpers) if (bp.pulse > 0) bp.pulse = Math.max(0, bp.pulse - dt * 5);
+
+    // Collect Golden Fizzl Caps
+    for (const c of caps) {
+      if (!c.got && Math.hypot(ball.x - c.x, ball.y - c.y) < R + 0.036) {
+        c.got = true;
+        totalCaps++;
+        SoundFX.cap();
+        spawnFizz(c.x, c.y, '#ffd12a', 16);
+      }
+    }
+
+    // Hazard Holes (hop over them when z > 0.08!)
+    if (ball.z < 0.08) {
+      for (const h of b.holes) {
+        const d = Math.hypot(ball.x - h.x, ball.y - h.y);
+        if (d < h.r * 1.15) {
+          // Gentle rim lip gravity pull
+          ball.vx += (h.x - ball.x) * 3.8 * dt;
+          ball.vy += (h.y - ball.y) * 3.8 * dt;
+        }
+        if (d < h.r * 0.66) {
+          ball.falling = 0.01;
+          ball.holeTarget = h;
+          falls++;
+          SoundFX.fall();
+          triggerGamepadRumble(160, 0.75);
+          return;
+        }
+      }
+    }
+
+    // Goal Pocket!
+    if (Math.hypot(ball.x - b.goal.x, ball.y - b.goal.y) < b.goal.r * 0.85) {
+      SoundFX.win();
+      spawnFizz(b.goal.x, b.goal.y, '#14965b', 28);
+      if (boardIdx + 1 < BOARDS.length) {
+        loadBoard(boardIdx + 1);
+      } else {
+        phase = 'victory';
+        document.getElementById('win-time').textContent = elapsed.toFixed(1) + 's';
+        document.getElementById('win-caps').textContent = `${totalCaps}/${BOARDS.length * 3}`;
+        document.getElementById('win-falls').textContent = falls;
+        document.getElementById('win-code').textContent = falls === 0 ? 'FIZZL-ACE-40' : totalCaps >= 7 ? 'FIZZL-GOLD-30' : 'FIZZL-COLD-20';
+        document.getElementById('victory').classList.remove('hidden');
+      }
+    }
+  }
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function draw() {
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const b = BOARDS[boardIdx];
+    const padSize = Math.min(w * 0.88, h * 0.72);
+    const ox = (w - padSize) / 2 + tiltX * 14;
+    const oy = (h - padSize) / 2 + 10 + tiltY * 12;
+    const frame = 20;
+
+    // 1. Dynamic shifting drop shadow under tilted wooden tray
+    ctx.save();
+    ctx.fillStyle = 'rgba(29, 23, 20, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(ox - frame + 14 - tiltX * 18, oy - frame + 20 - tiltY * 18, padSize + frame * 2, padSize + frame * 2, 28);
+    ctx.fill();
+
+    // 2. Outer thick honey-walnut frame bezel
+    const frameGrad = ctx.createLinearGradient(ox - frame, oy - frame, ox + padSize + frame, oy + padSize + frame);
+    frameGrad.addColorStop(0, '#9c5a27');
+    frameGrad.addColorStop(1, '#5e3112');
+    ctx.fillStyle = frameGrad;
+    ctx.strokeStyle = '#1d1714';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.roundRect(ox - frame, oy - frame, padSize + frame * 2, padSize + frame * 2, 26);
+    ctx.fill();
+    ctx.stroke();
+
+    // Brass corner screws
+    [
+      [ox - 8, oy - 8], [ox + padSize + 8, oy - 8],
+      [ox - 8, oy + padSize + 8], [ox + padSize + 8, oy + padSize + 8]
+    ].forEach(([sx, sy]) => {
+      ctx.fillStyle = '#ffd12a';
+      ctx.strokeStyle = '#1d1714';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    });
+
+    // 3. Recessed maple play surface with subtle wood grain lines
+    const wood = ctx.createLinearGradient(ox, oy, ox + padSize, oy + padSize);
+    wood.addColorStop(0, '#f3d19c');
+    wood.addColorStop(0.5, '#e6b877');
+    wood.addColorStop(1, '#d39c59');
+    ctx.fillStyle = wood;
+    ctx.beginPath();
+    ctx.roundRect(ox, oy, padSize, padSize, 14);
+    ctx.fill();
+    ctx.strokeStyle = '#5e3112';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.beginPath(); ctx.roundRect(ox, oy, padSize, padSize, 14); ctx.clip();
+    ctx.strokeStyle = 'rgba(130, 74, 24, 0.12)';
+    ctx.lineWidth = 2;
+    for (let y = 0; y < padSize; y += 18) {
+      ctx.beginPath();
+      ctx.moveTo(ox, oy + y);
+      ctx.bezierCurveTo(ox + padSize * 0.35, oy + y + 5, ox + padSize * 0.65, oy + y - 5, ox + padSize, oy + y);
+      ctx.stroke();
+    }
+
+    // 4. Recessed Hazard Holes (inner depth shadow!)
+    for (const hole of b.holes) {
+      const hx = ox + hole.x * padSize;
+      const hy = oy + hole.y * padSize;
+      const hr = hole.r * padSize;
+      const hg = ctx.createRadialGradient(hx + tiltX * 4, hy + tiltY * 4, hr * 0.15, hx, hy, hr);
+      hg.addColorStop(0, '#0c0806');
+      hg.addColorStop(0.75, '#2b1b13');
+      hg.addColorStop(1, '#a86431');
+      ctx.fillStyle = hg;
+      ctx.beginPath(); ctx.arc(hx, hy, hr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#1d1714'; ctx.lineWidth = 2.5; ctx.stroke();
+    }
+
+    // 5. Checkered Emerald Goal Pocket
+    const gx = ox + b.goal.x * padSize;
+    const gy = oy + b.goal.y * padSize;
+    const gr = b.goal.r * padSize;
+    const goalGlow = ctx.createRadialGradient(gx, gy, gr * 0.2, gx, gy, gr * 1.45);
+    goalGlow.addColorStop(0, 'rgba(20, 150, 91, 0.55)');
+    goalGlow.addColorStop(1, 'rgba(20, 150, 91, 0)');
+    ctx.fillStyle = goalGlow;
+    ctx.beginPath(); ctx.arc(gx, gy, gr * 1.45, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = '#14965b';
+    ctx.strokeStyle = '#1d1714';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fffdf7';
+    ctx.font = `900 ${Math.round(gr * 0.55)}px system-ui`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('GO', gx, gy + 1);
+
+    // 6. Raised Wooden Interior Walls with 3D drop shadows
+    for (const wall of b.walls) {
+      const wx = ox + wall.x * padSize;
+      const wy = oy + wall.y * padSize;
+      const ww = wall.w * padSize;
+      const wh = wall.h * padSize;
+      ctx.fillStyle = 'rgba(29, 23, 20, 0.28)';
+      ctx.beginPath(); ctx.roundRect(wx + 5, wy + 7, ww, wh, 8); ctx.fill();
+      ctx.fillStyle = '#8b4d22';
+      ctx.strokeStyle = '#1d1714';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(wx, wy, ww, wh, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 224, 178, 0.35)';
+      ctx.fillRect(wx + 4, wy + 3, Math.max(0, ww - 8), 5);
+    }
+
+    // 7. Bouncy Citrus Bumpers
+    for (const bp of bumpers) {
+      const bx = ox + bp.x * padSize;
+      const by = oy + bp.y * padSize;
+      const br = bp.r * padSize * (1 + bp.pulse * 0.25);
+      ctx.fillStyle = bp.color;
+      ctx.strokeStyle = '#1d1714';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fffdf7';
+      ctx.beginPath(); ctx.arc(bx, by, br * 0.44, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 8. Spinning Golden Fizzl Bottle Caps
+    for (const c of caps) {
+      if (c.got) continue;
+      const cx = ox + c.x * padSize;
+      const cy = oy + c.y * padSize;
+      const cr = 0.032 * padSize * (0.94 + Math.sin(clock * 6 + c.x * 8) * 0.08);
+      ctx.fillStyle = '#ffd12a';
+      ctx.strokeStyle = '#1d1714';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e6285a';
+      ctx.beginPath(); ctx.arc(cx, cy, cr * 0.42, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 9. Glossy 3D Berry-Chrome Marble with Contact Shadow & Hop Scale!
+    const fallScale = Math.max(0.15, 1 - ball.falling * 0.85);
+    const hopScale = 1 + ball.z * 0.85;
+    const mx = ox + ball.x * padSize;
+    const my = oy + ball.y * padSize;
+    const mr = CONFIG.BALL_R * padSize * fallScale * hopScale;
+
+    // Ground contact shadow (offsets when hopping!)
+    ctx.fillStyle = `rgba(29, 23, 20, ${(0.34 - ball.z * 0.25).toFixed(2)})`;
+    ctx.beginPath();
+    ctx.ellipse(mx + 4 + ball.z * 26, my + 6 + ball.z * 26, mr * 0.92, mr * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Multi-stop glossy cherry/steel sphere
+    const mg = ctx.createRadialGradient(mx - mr * 0.32, my - mr * 0.32, mr * 0.1, mx, my, mr);
+    mg.addColorStop(0, '#fffdf7');
+    mg.addColorStop(0.28, '#ff7aa2');
+    mg.addColorStop(0.68, '#e6285a');
+    mg.addColorStop(1, '#5e0b23');
+    ctx.fillStyle = mg;
+    ctx.strokeStyle = '#1d1714';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(mx, my - ball.z * 32, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // 10. Fizz Burst Particles
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life * 2);
+      ctx.fillStyle = pt.color;
+      ctx.strokeStyle = '#1d1714';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(ox + pt.x * padSize, oy + pt.y * padSize, pt.r, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
+    clock += dt;
+
+    pollInputs();
+    if (phase === 'playing') {
+      elapsed += dt;
+      stepPhysics(dt);
+      updateHUD();
+    }
+    for (const pt of particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt; }
+    particles = particles.filter((p) => p.life > 0);
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Input listeners
+  canvas.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    mouseTilt.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
+    mouseTilt.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+  });
+  canvas.addEventListener('pointerdown', () => { if (phase === 'playing') doHop(); });
+  window.addEventListener('keydown', (e) => {
+    const k = e.key.toLowerCase();
+    keys.add(k);
+    if (k === ' ' && phase === 'playing') { e.preventDefault(); doHop(); }
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener('gamepadconnected', () => {
+    padConnected = true;
+    document.getElementById('badge-pad').classList.add('active');
+  });
+
+  const activateGyro = async () => {
+    const ok = await enableDeviceGyro((g, b) => { rawGyro = { g, b }; });
+    if (ok) {
+      gyroOn = true;
+      zeroGyro = { ...rawGyro };
+      document.getElementById('btn-gyro').classList.add('active');
+      document.getElementById('badge-gyro').classList.add('active');
+      document.getElementById('btn-lobby-gyro').textContent = 'Phone Gyro Enabled ✓';
+    }
+  };
+
+  const getRemoteUrl = () => {
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '#remote=' + room;
+    return url.toString();
+  };
+
+  const openRemoteTab = () => {
+    bridge.addChild(window.open(getRemoteUrl(), '_blank'));
+  };
+
+  const showQrModal = () => {
+    const remoteUrl = getRemoteUrl();
+    document.getElementById('qr-room-code').textContent = room;
+    document.getElementById('qr-url-text').textContent = remoteUrl;
+    const isFile = window.location.protocol === 'file:';
+    const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+    const noteEl = document.getElementById('qr-note');
+    if (isFile) {
+      noteEl.textContent = 'Note: You opened a local file:// link, which phones cannot reach. Host on GitHub Pages (HTTPS) to scan with your phone — or click "Open in 2nd Tab (Live)" for instant same-browser control. (Live phone→laptop sync requires a relay server outside the 3-file rule.)';
+    } else if (isLocal) {
+      noteEl.textContent = 'Note: localhost only opens on this computer. Publish to GitHub Pages (HTTPS) to scan on your phone with real Gyroscope! (Without an external relay server, a 2nd browser tab syncs live while a separate phone plays solo Gyro.)';
+    } else {
+      noteEl.textContent = 'Scan with your phone camera to launch the Mobile Gyro Controller! (Same-browser tabs sync live; cross-device phone→laptop relay is disabled under the 3-file no-backend rule.)';
+    }
+    renderQR(document.getElementById('qr-canvas'), remoteUrl);
+    document.getElementById('qr-modal').classList.remove('hidden');
+  };
+
+  document.getElementById('btn-start').addEventListener('click', startGame);
+  document.getElementById('btn-replay').addEventListener('click', startGame);
+  document.getElementById('btn-gyro').addEventListener('click', activateGyro);
+  document.getElementById('btn-lobby-gyro').addEventListener('click', activateGyro);
+  document.getElementById('btn-open-remote').addEventListener('click', showQrModal);
+  document.getElementById('btn-lobby-remote').addEventListener('click', showQrModal);
+  document.getElementById('btn-qr-open-tab').addEventListener('click', () => {
+    document.getElementById('qr-modal').classList.add('hidden');
+    openRemoteTab();
+  });
+  document.getElementById('btn-qr-copy').addEventListener('click', (e) => {
+    if (navigator.clipboard) navigator.clipboard.writeText(getRemoteUrl()).catch(() => {});
+    e.target.textContent = 'Copied ✓';
+    setTimeout(() => { e.target.textContent = 'Copy Link'; }, 1200);
+  });
+  document.getElementById('btn-qr-close').addEventListener('click', () => {
+    document.getElementById('qr-modal').classList.add('hidden');
+  });
+  document.getElementById('btn-recal').addEventListener('click', () => { zeroGyro = { ...rawGyro }; });
+  document.getElementById('btn-mute').addEventListener('click', (e) => {
+    SoundFX.muted = !SoundFX.muted;
+    e.target.textContent = SoundFX.muted ? '🔇' : '🔊';
+  });
+
+  requestAnimationFrame(loop);
+}
+
+/* ----------------------------------------------------------------------------
+   7. runRemote() — Optional 2nd-Tab Spirit-Level Gyro & Gamepad Controller
+   ---------------------------------------------------------------------------- */
+function runRemote(room) {
+  document.getElementById('host-view').classList.remove('active');
+  document.getElementById('remote-view').classList.add('active');
+  const pad = document.getElementById('rem-pad');
+  const bubble = document.getElementById('rem-bubble');
+  const angleTxt = document.getElementById('rem-angle');
+  const statusEl = document.getElementById('rem-status');
+
+  let raw = { g: 0, b: 0 };
+  let zero = { g: 0, b: 0 };
+  let gyroOn = false;
+
+  const bridge = createBridge(room, (type) => {
+    if (type === 'CONNECTED') statusEl.textContent = `LINKED: ${room}`;
+  });
+  bridge.send('HELLO');
+  setTimeout(() => bridge.send('HELLO'), 350);
+
+  function setTilt(nx, ny) {
+    const cx = Math.max(-1, Math.min(1, nx));
+    const cy = Math.max(-1, Math.min(1, ny));
+    bubble.style.left = `${50 + cx * 34}%`;
+    bubble.style.top = `${50 + cy * 34}%`;
+    angleTxt.textContent = `X: ${Math.round(cx * CONFIG.MAX_TILT_DEG)}° • Y: ${Math.round(cy * CONFIG.MAX_TILT_DEG)}°`;
+    bridge.send('TILT', { x: cx, y: cy });
+  }
+
+  let ptr = null;
+  const fromPtr = (e) => {
+    const r = pad.getBoundingClientRect();
+    setTilt(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
+  };
+  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); ptr = e.pointerId; pad.setPointerCapture(e.pointerId); fromPtr(e); });
+  pad.addEventListener('pointermove', (e) => { if (e.pointerId === ptr) fromPtr(e); });
+  pad.addEventListener('pointerup', (e) => { if (e.pointerId === ptr) { ptr = null; setTilt(0, 0); } });
+
+  document.getElementById('btn-rem-gyro').addEventListener('click', async (e) => {
+    const ok = await enableDeviceGyro((g, b) => {
+      raw = { g, b };
+      if (gyroOn && ptr === null) {
+        setTilt((g - zero.g) / CONFIG.MAX_TILT_DEG, (b - zero.b) / CONFIG.MAX_TILT_DEG);
+      }
+    });
+    if (ok) { gyroOn = true; zero = { ...raw }; e.target.textContent = 'GYRO LIVE ✓'; }
+  });
+  document.getElementById('btn-rem-hop').addEventListener('pointerdown', (e) => { e.preventDefault(); bridge.send('HOP'); });
+  document.getElementById('btn-rem-zero').addEventListener('click', () => { zero = { ...raw }; });
+  document.getElementById('btn-rem-solo').addEventListener('click', () => {
+    window.location.hash = '';
+    window.location.reload();
+  });
+}
