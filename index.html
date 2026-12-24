@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>FIZZL — Tilt Board | Gyro &amp; Gamepad Arcade</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="mode-host">
+
+  <!-- =========================================================
+       MAIN GAME VIEW (PLAYABLE IMMEDIATELY WITH GYRO / GAMEPAD /
+       MOUSE — OR LINKED TO A 2ND TAB GYRO REMOTE!)
+       ========================================================= -->
+  <main id="host-view" class="view active">
+    <div class="bubble-bg" aria-hidden="true">
+      <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+    </div>
+
+    <!-- Top Brand & Telemetry Bar -->
+    <header id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="brand-chip">
+          <svg class="logo-sm" viewBox="0 0 60 60" aria-hidden="true">
+            <circle cx="30" cy="30" r="26" fill="#ff6b2b" stroke="#1d1714" stroke-width="4.5"/>
+            <path d="M18 32c6-12 18-12 24 0" fill="none" stroke="#ffd12a" stroke-width="6" stroke-linecap="round"/>
+            <circle cx="23" cy="21" r="4" fill="#fffdf7"/>
+            <circle cx="36" cy="18" r="3" fill="#fffdf7"/>
+          </svg>
+          <span>FIZZL</span>
+        </div>
+        <div class="pill">BOARD <strong id="hud-level">1/3</strong></div>
+        <div class="pill">CAPS <strong id="hud-caps">0/3</strong></div>
+      </div>
+
+      <div class="hud-right">
+        <!-- Live Hardware Spirit Level Indicator -->
+        <div class="spirit-pill" title="Live Board Tilt">
+          <div class="spirit-track"><span id="hud-bubble" class="spirit-bubble"></span></div>
+          <span id="hud-input-mode" class="mode-txt">MOUSE</span>
+        </div>
+        <div class="pill timer-pill"><strong id="hud-time">00.0</strong>s</div>
+        <button id="btn-gyro" class="chip-btn" title="Enable Phone Gyroscope">GYRO</button>
+        <button id="btn-open-remote" class="chip-btn" title="Show QR Code / Open 2nd-Tab Remote">QR / REMOTE</button>
+        <button id="btn-mute" class="chip-btn" aria-label="Toggle Sound">🔊</button>
+      </div>
+    </header>
+
+    <!-- Main 3D-Shaded Wood Labyrinth Canvas -->
+    <canvas id="board-canvas" aria-label="Fizzl Tilt Board Labyrinth"></canvas>
+
+    <!-- Subtle Bottom Action Hint -->
+    <footer id="play-footer" class="play-footer hidden">
+      <span><strong>Tilt Phone (Gyro)</strong> • <strong>Xbox/PS Stick (Gamepad)</strong> • <strong>Mouse / Arrows</strong> • <strong>Space / A</strong> = Fizz Hop</span>
+      <button id="btn-recal" class="mini-recal" type="button">Zero Tilt</button>
+    </footer>
+
+    <!-- Start Lobby Card -->
+    <section id="lobby" class="overlay">
+      <div class="card">
+        <div class="drop-pill">SPARKLING ARCADE DROP • GYRO + GAMEPAD</div>
+
+        <!-- Original Code-Drawn FIZZL Brand Logo -->
+        <div class="brand-row">
+          <svg class="logo-hero" viewBox="0 0 110 110" aria-label="Fizzl Soda Brand Logo">
+            <circle cx="55" cy="55" r="48" fill="#ff6b2b" stroke="#1d1714" stroke-width="6"/>
+            <path d="M22 60c14-26 52-26 66 0a42 42 0 0 1-66 0z" fill="#e6285a" stroke="#1d1714" stroke-width="4.5"/>
+            <path d="M28 54c12-16 42-16 54 0" fill="none" stroke="#ffd12a" stroke-width="7" stroke-linecap="round"/>
+            <!-- Fizzy bubbles -->
+            <circle cx="38" cy="31" r="8" fill="#fffdf7" stroke="#1d1714" stroke-width="3.5"/>
+            <circle cx="62" cy="24" r="6" fill="#fffdf7" stroke="#1d1714" stroke-width="3.5"/>
+            <circle cx="75" cy="38" r="5" fill="#ffd12a" stroke="#1d1714" stroke-width="3"/>
+          </svg>
+          <div class="brand-text">
+            <h1>FIZZL</h1>
+            <p>TILT BOARD — Roll the Fizz. Beat the Maze.</p>
+          </div>
+        </div>
+
+        <div class="input-badges">
+          <div class="ibadge" id="badge-gyro">📱 <strong>Gyroscope</strong><span>Tilt phone to roll</span></div>
+          <div class="ibadge" id="badge-pad">🎮 <strong>Gamepad</strong><span>Plug in Xbox / PS</span></div>
+          <div class="ibadge active" id="badge-mouse">🖱️ <strong>Mouse / Keys</strong><span>Instant laptop tilt</span></div>
+        </div>
+
+        <button id="btn-start" class="btn-orange">PLAY NOW →</button>
+        <div class="lobby-sub-actions">
+          <button id="btn-lobby-gyro" class="btn-cream">Enable Phone Gyro</button>
+          <button id="btn-lobby-remote" class="btn-cream">QR / Remote (<span id="lobby-room">FIZZ</span>)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- QR Code & Remote Tab Modal -->
+    <section id="qr-modal" class="overlay hidden">
+      <div class="card qr-card">
+        <div class="drop-pill">SCAN OR OPEN REMOTE • ROOM <span id="qr-room-code">FIZZ</span></div>
+        <h2 class="qr-title">Mobile Gyro Remote</h2>
+        <div class="qr-frame">
+          <canvas id="qr-canvas" width="240" height="240" aria-label="QR Code for Fizzl Remote"></canvas>
+        </div>
+        <div id="qr-url-text" class="qr-url"></div>
+        <p id="qr-note" class="qr-note"></p>
+        <div class="qr-actions">
+          <button id="btn-qr-open-tab" class="btn-orange" type="button">Open in 2nd Tab (Live)</button>
+          <button id="btn-qr-copy" class="btn-cream" type="button">Copy Link</button>
+        </div>
+        <button id="btn-qr-close" class="mini-recal dark" type="button">Close</button>
+      </div>
+    </section>
+
+    <!-- Victory / Brand Drop Card -->
+    <section id="victory" class="overlay hidden">
+      <div class="card victory-card">
+        <div class="drop-pill">ALL 3 BOARDS CLEARED!</div>
+        <h2 class="win-title">SMOOTH ROLL!</h2>
+        <div class="win-stats">
+          <div><span>TOTAL TIME</span><strong id="win-time">00.0s</strong></div>
+          <div><span>FIZZ CAPS</span><strong id="win-caps">0/9</strong></div>
+          <div><span>FALLS</span><strong id="win-falls">0</strong></div>
+        </div>
+        <div class="vip-box">
+          <span>FIZZL COLD-DROP REWARD</span>
+          <strong id="win-code">FIZZL-GOLD-30</strong>
+        </div>
+        <button id="btn-replay" class="btn-orange">PLAY AGAIN</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       2ND TAB: SPIRIT-LEVEL GYRO & GAMEPAD REMOTE CONTROLLER
+       ========================================================= -->
+  <main id="remote-view" class="view">
+    <div class="remote-shell">
+      <header class="rem-head">
+        <span class="brand-chip sm">FIZZL REMOTE</span>
+        <span id="rem-status" class="rem-status">LINKING…</span>
+      </header>
+
+      <div id="rem-pad" class="rem-pad" aria-label="Drag or tilt phone to control board">
+        <div class="rem-ring outer"></div>
+        <div class="rem-ring inner"></div>
+        <div class="rem-cross-x"></div>
+        <div class="rem-cross-y"></div>
+        <div id="rem-bubble" class="rem-bubble"></div>
+        <span class="rem-angle" id="rem-angle">X: 0° • Y: 0°</span>
+      </div>
+
+      <div class="rem-actions">
+        <button id="btn-rem-gyro" class="btn-cream" type="button">ENABLE GYRO</button>
+        <button id="btn-rem-hop" class="btn-orange" type="button">FIZZ HOP!</button>
+      </div>
+      <button id="btn-rem-zero" class="mini-recal dark" type="button">Recalibrate Level Zero</button>
+      <button id="btn-rem-solo" class="mini-recal" type="button">Play Board on This Device →</button>
+    </div>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
