@@ -1293,6 +1293,10 @@ function runGame() {
     if (Array.isArray(saved)) cleared = new Set(saved);
   } catch (_) {}
 
+  function isUnlocked(idx) {
+    return idx === 0 || cleared.has(idx - 1);
+  }
+
   function markCleared(idx) {
     cleared.add(idx);
     try { localStorage.setItem(CLEARED_KEY, JSON.stringify([...cleared])); } catch (_) {}
@@ -1312,19 +1316,26 @@ function runGame() {
     if (!grid) return;
     grid.innerHTML = '';
     BOARDS.forEach((b, i) => {
+      const unlocked = isUnlocked(i);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'level-tile';
+      btn.disabled = !unlocked;
+      if (!unlocked) btn.classList.add('locked');
       if (i === boardIdx && phase === 'playing') btn.classList.add('current');
       if (cleared.has(i)) btn.classList.add('cleared');
+      const statusMark = cleared.has(i) ? ' ✓' : !unlocked ? ' 🔒' : '';
+      const meta = unlocked ? `${b.caps.length} caps • ${b.holes.length} holes` : `Clear Board ${i} first`;
       btn.innerHTML =
-        `<span class="lt-num">${i + 1}${cleared.has(i) ? ' ✓' : ''}</span>` +
+        `<span class="lt-num">${i + 1}${statusMark}</span>` +
         `<strong class="lt-name">${b.name}</strong>` +
-        `<span class="lt-meta">${b.caps.length} caps • ${b.holes.length} holes</span>`;
-      btn.addEventListener('click', () => {
-        document.getElementById('levels-modal').classList.add('hidden');
-        startGame(i);
-      });
+        `<span class="lt-meta">${meta}</span>`;
+      if (unlocked) {
+        btn.addEventListener('click', () => {
+          document.getElementById('levels-modal').classList.add('hidden');
+          startGame(i);
+        });
+      }
       grid.appendChild(btn);
     });
   }
@@ -1445,7 +1456,8 @@ function runGame() {
       remoteOn = true;
       lastRemoteAt = performance.now();
       const idx = Math.max(0, Math.min(BOARDS.length - 1, Math.floor(Number(data.idx) || 0)));
-      startGame(idx);
+      if (isUnlocked(idx)) startGame(idx);
+      else broadcastState();
     } else if (type === 'GET_STATE') {
       remoteOn = true;
       lastRemoteAt = performance.now();
@@ -1482,6 +1494,7 @@ function runGame() {
   }
 
   function startGame(startIdx = 0) {
+    if (!isUnlocked(startIdx)) return;
     SoundFX.ensure();
     const freshRun = phase !== 'playing' || startIdx === 0;
     phase = 'playing';
@@ -2151,33 +2164,46 @@ function runRemote(room) {
     }
 
     const idx = Math.max(0, Math.min(BOARDS.length - 1, hostState.boardIdx));
+    const clearedSet = new Set(hostState.cleared || []);
+    const nextUnlocked = idx + 1 < BOARDS.length && (idx + 1 === 0 || clearedSet.has(idx));
     levelLabel.textContent = `${idx + 1}/${BOARDS.length} • ${BOARDS[idx].name}`;
     prevBtn.disabled = idx <= 0;
-    nextBtn.disabled = idx >= BOARDS.length - 1;
+    nextBtn.disabled = !nextUnlocked;
+  }
+
+  function isRemoteUnlocked(idx) {
+    return idx === 0 || new Set(hostState.cleared || []).has(idx - 1);
   }
 
   function renderRemoteLevels() {
     const clearedSet = new Set(hostState.cleared || []);
     remGrid.innerHTML = '';
     BOARDS.forEach((b, i) => {
+      const unlocked = i === 0 || clearedSet.has(i - 1);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'level-tile';
+      btn.disabled = !unlocked;
+      if (!unlocked) btn.classList.add('locked');
       if (i === hostState.boardIdx) btn.classList.add('current');
       if (clearedSet.has(i)) btn.classList.add('cleared');
+      const mark = clearedSet.has(i) ? ' ✓' : !unlocked ? ' 🔒' : '';
       btn.innerHTML =
-        `<span class="lt-num">${i + 1}${clearedSet.has(i) ? ' ✓' : ''}</span>` +
+        `<span class="lt-num">${i + 1}${mark}</span>` +
         `<strong class="lt-name">${b.name}</strong>`;
-      btn.addEventListener('click', () => {
-        remModal.classList.add('hidden');
-        selectBoard(i);
-      });
+      if (unlocked) {
+        btn.addEventListener('click', () => {
+          remModal.classList.add('hidden');
+          selectBoard(i);
+        });
+      }
       remGrid.appendChild(btn);
     });
   }
 
   function selectBoard(idx) {
     const clamped = Math.max(0, Math.min(BOARDS.length - 1, idx));
+    if (!isRemoteUnlocked(clamped)) return;
     hostState.boardIdx = clamped;
     hostState.boardName = BOARDS[clamped].name;
     hostState.phase = 'playing';

@@ -312,11 +312,20 @@ button {
   transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.12s ease;
 }
 
-.level-tile:hover { background: var(--lemon); }
-.level-tile:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+.level-tile:hover:not(:disabled) { background: var(--lemon); }
+.level-tile:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
 .level-tile.cleared { background: #c9f7df; border-color: var(--emerald); }
 .level-tile.current { background: var(--orange); color: var(--cream); }
 .level-tile.current .lt-meta { color: #ffe7d8; }
+.level-tile.locked {
+  background: #ece9e3;
+  border-color: #9e968e;
+  box-shadow: none;
+  color: #7a726a;
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+.level-tile.locked .lt-meta { color: #8c847c; }
 
 .lt-num {
   font-family: var(--font-mono);
