@@ -344,6 +344,28 @@ button {
   color: var(--ink);
 }
 
+.qr-live-status {
+  margin: 0 auto;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--lemon);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  font-size: 0.72rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.qr-live-status.ok {
+  background: var(--emerald);
+  color: var(--cream);
+}
+
+.qr-live-status.err {
+  background: var(--berry);
+  color: var(--cream);
+}
+
 .qr-frame {
   margin: 0 auto;
   padding: 12px;

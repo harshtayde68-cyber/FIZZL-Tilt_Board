@@ -66,14 +66,43 @@ const SoundFX = {
 };
 
 /* ----------------------------------------------------------------------------
-   3. createBridge — Optional 2nd-Tab Gyro Remote Link
+   3. createBridge — Dual Transport: Same-Browser Sync + PeerJS WebRTC (Phone↔PC)
    ---------------------------------------------------------------------------- */
-function createBridge(roomCode, onMsg) {
-  const room = roomCode.trim().toUpperCase();
+const PEER_ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' }
+];
+
+function makeRoomCode() {
+  const word = CONFIG.ROOM_WORDS[Math.floor(Math.random() * CONFIG.ROOM_WORDS.length)];
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let suffix = '';
+  for (let i = 0; i < 3; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
+  return word + suffix;
+}
+
+function createBridge(roomCode, onMsg, opts = {}) {
+  const room = roomCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  const role = opts.role || 'host';
+  const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : () => {};
+  const hostPeerId = 'fizzl-tb-' + room.toLowerCase();
   const id = 'fz_' + Math.random().toString(36).slice(2, 8);
   const seen = new Set();
   const children = [];
+  const conns = new Set();
+  let peer = null;
+  let remoteConn = null;
+  let retryTimer = null;
+  let destroyed = false;
   let seq = 0;
+  let lastStatus = '';
+
+  function emitStatus(state, detail = '') {
+    const key = state + '|' + detail;
+    if (key === lastStatus) return;
+    lastStatus = key;
+    onStatus(state, detail);
+  }
 
   let bc = null;
   try { if ('BroadcastChannel' in window) bc = new BroadcastChannel('fizzl_' + room); } catch (_) {}
@@ -82,7 +111,7 @@ function createBridge(roomCode, onMsg) {
     if (!msg || !msg.__fz || msg.room !== room || msg.from === id) return;
     if (seen.has(msg.id)) return;
     seen.add(msg.id);
-    if (seen.size > 240) seen.clear();
+    if (seen.size > 400) seen.clear();
     onMsg(msg.type, msg.data || {});
   }
 
@@ -94,11 +123,139 @@ function createBridge(roomCode, onMsg) {
   });
   window.addEventListener('message', (e) => recv(e.data));
 
+  function makeMsg(type, data = {}) {
+    return { __fz: true, id: id + ':' + (++seq), room, from: id, type, data };
+  }
+
+  function attachConn(conn) {
+    conns.add(conn);
+    conn.on('data', (data) => recv(data));
+    conn.on('open', () => {
+      emitStatus('linked', 'p2p');
+      if (role === 'remote') {
+        try { conn.send(makeMsg('HELLO', { via: 'p2p' })); } catch (_) {}
+      } else if (typeof opts.onPeerOpen === 'function') {
+        opts.onPeerOpen();
+      }
+    });
+    const cleanup = () => {
+      conns.delete(conn);
+      if (conn === remoteConn) remoteConn = null;
+      if (role === 'remote' && !destroyed) {
+        emitStatus('connecting', 'reconnecting');
+        scheduleRemoteConnect(1200);
+      } else if (role === 'host' && conns.size === 0 && !destroyed) {
+        emitStatus('ready', 'waiting');
+      }
+    };
+    conn.on('close', cleanup);
+    conn.on('error', cleanup);
+  }
+
+  function scheduleRemoteConnect(delay = 2200) {
+    if (destroyed || role !== 'remote') return;
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      if (destroyed || !peer || peer.destroyed || peer.disconnected) return;
+      if (remoteConn && remoteConn.open) return;
+      if (remoteConn) {
+        try { remoteConn.close(); } catch (_) {}
+        remoteConn = null;
+      }
+      try {
+        emitStatus('connecting', 'dialing');
+        const c = peer.connect(hostPeerId, { reliable: true, serialization: 'json' });
+        remoteConn = c;
+        attachConn(c);
+      } catch (_) {
+        emitStatus('error', 'connect-failed');
+        scheduleRemoteConnect(2500);
+      }
+    }, delay);
+  }
+
+  function initPeer() {
+    if (typeof window.Peer !== 'function') {
+      emitStatus('local-only', 'no-peerjs');
+      return;
+    }
+    try {
+      const cfg = { debug: 0, config: { iceServers: PEER_ICE_SERVERS } };
+      peer = role === 'host' ? new window.Peer(hostPeerId, cfg) : new window.Peer(undefined, cfg);
+    } catch (_) {
+      emitStatus('error', 'peer-init');
+      return;
+    }
+
+    emitStatus('connecting', 'broker');
+
+    peer.on('open', () => {
+      if (role === 'host') {
+        emitStatus('ready', 'waiting');
+      } else {
+        scheduleRemoteConnect(100);
+      }
+    });
+
+    peer.on('connection', (conn) => {
+      if (role === 'host') attachConn(conn);
+    });
+
+    peer.on('disconnected', () => {
+      if (destroyed) return;
+      emitStatus('connecting', 'reconnecting');
+      setTimeout(() => {
+        if (!destroyed && peer && !peer.destroyed && peer.disconnected) {
+          try { peer.reconnect(); } catch (_) {}
+        }
+      }, 1000);
+    });
+
+    peer.on('error', (err) => {
+      if (destroyed) return;
+      const t = (err && err.type) || 'unknown';
+      if (t === 'unavailable-id' && role === 'host') {
+        emitStatus('error', 'id-taken');
+      } else if (t === 'peer-unavailable' && role === 'remote') {
+        emitStatus('error', 'host-missing');
+        scheduleRemoteConnect(2500);
+      } else if (t === 'network' || t === 'server-error' || t === 'socket-error' || t === 'socket-closed') {
+        emitStatus('error', 'network');
+        if (role === 'remote') scheduleRemoteConnect(3000);
+      } else {
+        emitStatus('error', t);
+      }
+    });
+  }
+
+  initPeer();
+
+  window.addEventListener('beforeunload', () => {
+    destroyed = true;
+    clearTimeout(retryTimer);
+    if (peer && !peer.destroyed) { try { peer.destroy(); } catch (_) {} }
+  });
+
   return {
     room,
     addChild(w) { if (w) children.push(w); },
+    hasP2P() { return [...conns].some((c) => c && c.open); },
+    retry() {
+      if (destroyed) return;
+      if (peer && !peer.destroyed) {
+        if (peer.disconnected) { try { peer.reconnect(); } catch (_) {} }
+        if (role === 'remote') scheduleRemoteConnect(50);
+      } else {
+        initPeer();
+      }
+    },
     send(type, data = {}) {
-      const msg = { __fz: true, id: id + ':' + (++seq), room, from: id, type, data };
+      const msg = makeMsg(type, data);
+      // 1. Live WebRTC P2P connections (cross-device phone ↔ laptop)
+      for (const c of conns) {
+        if (c && c.open) { try { c.send(msg); } catch (_) {} }
+      }
+      // 2. Same-browser instant transports
       if (bc) try { bc.postMessage(msg); } catch (_) {}
       if (window.opener && !window.opener.closed) { try { window.opener.postMessage(msg, '*'); } catch (_) {} }
       for (const c of children) { if (c && !c.closed) try { c.postMessage(msg, '*'); } catch (_) {} }
@@ -1104,8 +1261,20 @@ function runGame() {
   document.getElementById('host-view').classList.add('active');
   const canvas = document.getElementById('board-canvas');
   const ctx = canvas.getContext('2d');
-  const room = CONFIG.ROOM_WORDS[Math.floor(Math.random() * CONFIG.ROOM_WORDS.length)];
+  let room = '';
+  try { room = sessionStorage.getItem('fizzl_room_v1') || ''; } catch (_) {}
+  if (!room || !/^[A-Z0-9]{4,12}$/.test(room)) {
+    room = makeRoomCode();
+    try { sessionStorage.setItem('fizzl_room_v1', room); } catch (_) {}
+  }
   document.getElementById('lobby-room').textContent = room;
+
+  function setQrLiveStatus(text, kind = '') {
+    const el = document.getElementById('qr-live-status');
+    if (!el) return;
+    el.textContent = text;
+    el.className = 'qr-live-status' + (kind ? ' ' + kind : '');
+  }
 
   let phase = 'lobby'; // lobby | playing | victory
   let paused = false;
@@ -1239,6 +1408,7 @@ function runGame() {
     if (type === 'HELLO') {
       remoteOn = true;
       lastRemoteAt = performance.now();
+      setQrLiveStatus('Phone / Remote Connected ✓', 'ok');
       bridge.send('CONNECTED', {});
       broadcastState();
     } else if (type === 'TILT') {
@@ -1280,6 +1450,22 @@ function runGame() {
       remoteOn = true;
       lastRemoteAt = performance.now();
       broadcastState();
+    }
+  }, {
+    role: 'host',
+    onPeerOpen() {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
+      setQrLiveStatus('Phone / Remote Connected ✓', 'ok');
+      broadcastState();
+    },
+    onStatus(state, detail) {
+      if (state === 'linked') setQrLiveStatus('Phone / Remote Connected ✓', 'ok');
+      else if (state === 'ready') setQrLiveStatus('Ready — Scan QR on your phone!', '');
+      else if (state === 'local-only') setQrLiveStatus('Offline: 2nd-tab mode only', '');
+      else if (state === 'error' && detail === 'id-taken') setQrLiveStatus('Room busy — reload tab to refresh', 'err');
+      else if (state === 'error') setQrLiveStatus('Network issue — retrying link…', 'err');
+      else setQrLiveStatus('Initializing live link…', '');
     }
   });
 
@@ -1832,12 +2018,13 @@ function runGame() {
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     const noteEl = document.getElementById('qr-note');
     if (isFile) {
-      noteEl.textContent = 'Note: You opened a local file:// link, which phones cannot reach. Host on GitHub Pages (HTTPS) to scan with your phone — or click "Open in 2nd Tab (Live)" for instant same-browser control. (Live phone→laptop sync requires a relay server outside the 3-file rule.)';
+      noteEl.textContent = 'Note: Local file:// links cannot be scanned by phones. Open your hosted HTTPS link (Vercel) to connect your phone live via WebRTC — or use "Open in 2nd Tab (Live)".';
     } else if (isLocal) {
-      noteEl.textContent = 'Note: localhost only opens on this computer. Publish to GitHub Pages (HTTPS) to scan on your phone with real Gyroscope! (Without an external relay server, a 2nd browser tab syncs live while a separate phone plays solo Gyro.)';
+      noteEl.textContent = 'Note: localhost only opens on this computer. Use your live Vercel HTTPS link to scan on your phone and control this board live over WebRTC!';
     } else {
-      noteEl.textContent = 'Scan with your phone camera to launch the Mobile Gyro Controller! (Same-browser tabs sync live; cross-device phone→laptop relay is disabled under the 3-file no-backend rule.)';
+      noteEl.textContent = 'Scan with your phone camera to connect live over WebRTC (PeerJS)! Keep this game tab open — tap ENABLE GYRO on your phone and tilt to play.';
     }
+    if (bridge.hasP2P()) setQrLiveStatus('Phone / Remote Connected ✓', 'ok');
     renderQR(document.getElementById('qr-canvas'), remoteUrl);
     document.getElementById('qr-modal').classList.remove('hidden');
   };
@@ -2003,20 +2190,56 @@ function runRemote(room) {
   const bridge = createBridge(room, (type, data) => {
     if (type === 'CONNECTED') {
       linked = true;
+      if (remHint && remHint.dataset.connMsg) { remHint.textContent = ''; delete remHint.dataset.connMsg; }
       syncRemoteUI();
     } else if (type === 'STATE') {
       linked = true;
+      if (remHint && remHint.dataset.connMsg) { remHint.textContent = ''; delete remHint.dataset.connMsg; }
       hostState = { ...hostState, ...data };
       syncRemoteUI();
+    }
+  }, {
+    role: 'remote',
+    onStatus(state, detail) {
+      if (state === 'linked') {
+        linked = true;
+        if (remHint && remHint.dataset.connMsg) { remHint.textContent = ''; delete remHint.dataset.connMsg; }
+        syncRemoteUI();
+      } else if (state === 'connecting' && !linked) {
+        statusEl.textContent = detail === 'dialing' ? 'CONNECTING P2P…' : 'LINKING…';
+        statusEl.className = 'rem-status';
+      } else if (state === 'error' && !linked) {
+        statusEl.textContent = 'RETRYING…';
+        statusEl.className = 'rem-status paused';
+        if (remHint) {
+          remHint.dataset.connMsg = '1';
+          if (detail === 'host-missing') remHint.textContent = 'Waiting for game tab — keep the laptop board open and re-scan if refreshed.';
+          else if (detail === 'network') remHint.textContent = 'Network/Wi-Fi issue reaching PeerJS relay — retrying automatically…';
+          else remHint.textContent = 'Connecting to board (' + detail + ') — retrying…';
+        }
+      } else if (state === 'local-only' && !linked && remHint) {
+        remHint.dataset.connMsg = '1';
+        remHint.textContent = 'PeerJS CDN unavailable — same-browser 2nd-tab mode only.';
+      }
     }
   });
 
   bridge.send('HELLO');
   const helloTimer = setInterval(() => {
-    if (!linked) bridge.send('HELLO');
-    else clearInterval(helloTimer);
-  }, 1200);
+    if (!linked) {
+      bridge.send('HELLO');
+    } else {
+      clearInterval(helloTimer);
+    }
+  }, 1500);
   syncRemoteUI();
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !linked) {
+      bridge.retry();
+      bridge.send('HELLO');
+    }
+  });
 
   function setTilt(nx, ny, forceSend = false) {
     const cx = Math.max(-1, Math.min(1, nx));

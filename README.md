@@ -26,10 +26,9 @@ A fast, tactile 3D-shaded wooden labyrinth game built for **FIZZL™**, an origi
    - Click **Open in 2nd Tab (Live)** for instant same-browser two-screen control.
    - Once hosted on **HTTPS** (e.g., GitHub Pages), scan the QR code with your phone camera to open the Mobile Gyro Remote (note: `DeviceOrientationEvent` requires HTTPS or `localhost`).
 
-## Cross-Device Note
-Because this entry strictly contains only 3 static client-side files with no backend or relay server:
-- **Same browser:** Two tabs sync tilt and **FIZZ HOP!** live via `BroadcastChannel`, `localStorage`, and `postMessage`.
-- **Separate phone:** Scanning the QR on an HTTPS host opens the Mobile Gyro Remote UI on the phone, where you can tap **Play Board on This Device →** to play solo with hardware gyro. Live phone-to-laptop tilt relay would require an external server outside the 3-file rule.
+## Cross-Device Live Sync
+- **Phone → Laptop (Live WebRTC):** Uses **PeerJS** (`peerjs@1.5.5` CDN with Google STUN servers) so scanning the QR code on a separate phone connects live to your laptop board (tilt, Fizz Hop, Start/Pause/Restart, and 20-level switching).
+- **Same browser (Instant fallback):** Two tabs also sync locally via `BroadcastChannel`, `localStorage`, and `postMessage` — even offline if PeerJS is unreachable.
 
 ## File Structure
 ```text
