@@ -1,11 +1,14 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>FIZZL — Tilt Board | Gyro &amp; Gamepad Arcade</title>
   <link rel="stylesheet" href="style.css">
 </head>
+
 <body class="mode-host">
 
   <!-- =========================================================
@@ -22,14 +25,15 @@
       <div class="hud-left">
         <div class="brand-chip">
           <svg class="logo-sm" viewBox="0 0 60 60" aria-hidden="true">
-            <circle cx="30" cy="30" r="26" fill="#ff6b2b" stroke="#1d1714" stroke-width="4.5"/>
-            <path d="M18 32c6-12 18-12 24 0" fill="none" stroke="#ffd12a" stroke-width="6" stroke-linecap="round"/>
-            <circle cx="23" cy="21" r="4" fill="#fffdf7"/>
-            <circle cx="36" cy="18" r="3" fill="#fffdf7"/>
+            <circle cx="30" cy="30" r="26" fill="#ff6b2b" stroke="#1d1714" stroke-width="4.5" />
+            <path d="M18 32c6-12 18-12 24 0" fill="none" stroke="#ffd12a" stroke-width="6" stroke-linecap="round" />
+            <circle cx="23" cy="21" r="4" fill="#fffdf7" />
+            <circle cx="36" cy="18" r="3" fill="#fffdf7" />
           </svg>
           <span>FIZZL</span>
         </div>
-        <button id="btn-levels" class="pill pill-btn" type="button" title="Select Level (1–20)">BOARD <strong id="hud-level">1/20</strong></button>
+        <button id="btn-levels" class="pill pill-btn" type="button" title="Select Level (1–20)">BOARD <strong
+            id="hud-level">1/20</strong></button>
         <div class="pill">CAPS <strong id="hud-caps">0/3</strong></div>
       </div>
 
@@ -55,7 +59,8 @@
 
     <!-- Subtle Bottom Action Hint -->
     <footer id="play-footer" class="play-footer hidden">
-      <span><strong>Tilt Phone (Gyro)</strong> • <strong>Xbox/PS Stick (Gamepad)</strong> • <strong>Mouse / Arrows</strong> • <strong>Space / A</strong> = Fizz Hop</span>
+      <span><strong>Tilt Phone (Gyro)</strong> • <strong>Xbox/PS Stick (Gamepad)</strong> • <strong>Mouse /
+          Arrows</strong> • <strong>Space / A</strong> = Fizz Hop</span>
       <button id="btn-recal" class="mini-recal" type="button">Zero Tilt</button>
     </footer>
 
@@ -67,13 +72,13 @@
         <!-- Original Code-Drawn FIZZL Brand Logo -->
         <div class="brand-row">
           <svg class="logo-hero" viewBox="0 0 110 110" aria-label="Fizzl Soda Brand Logo">
-            <circle cx="55" cy="55" r="48" fill="#ff6b2b" stroke="#1d1714" stroke-width="6"/>
-            <path d="M22 60c14-26 52-26 66 0a42 42 0 0 1-66 0z" fill="#e6285a" stroke="#1d1714" stroke-width="4.5"/>
-            <path d="M28 54c12-16 42-16 54 0" fill="none" stroke="#ffd12a" stroke-width="7" stroke-linecap="round"/>
+            <circle cx="55" cy="55" r="48" fill="#ff6b2b" stroke="#1d1714" stroke-width="6" />
+            <path d="M22 60c14-26 52-26 66 0a42 42 0 0 1-66 0z" fill="#e6285a" stroke="#1d1714" stroke-width="4.5" />
+            <path d="M28 54c12-16 42-16 54 0" fill="none" stroke="#ffd12a" stroke-width="7" stroke-linecap="round" />
             <!-- Fizzy bubbles -->
-            <circle cx="38" cy="31" r="8" fill="#fffdf7" stroke="#1d1714" stroke-width="3.5"/>
-            <circle cx="62" cy="24" r="6" fill="#fffdf7" stroke="#1d1714" stroke-width="3.5"/>
-            <circle cx="75" cy="38" r="5" fill="#ffd12a" stroke="#1d1714" stroke-width="3"/>
+            <circle cx="38" cy="31" r="8" fill="#fffdf7" stroke="#1d1714" stroke-width="3.5" />
+            <circle cx="62" cy="24" r="6" fill="#fffdf7" stroke="#1d1714" stroke-width="3.5" />
+            <circle cx="75" cy="38" r="5" fill="#ffd12a" stroke="#1d1714" stroke-width="3" />
           </svg>
           <div class="brand-text">
             <h1>FIZZL</h1>
@@ -84,14 +89,16 @@
         <div class="input-badges">
           <div class="ibadge" id="badge-gyro">📱 <strong>Gyroscope</strong><span>Tilt phone to roll</span></div>
           <div class="ibadge" id="badge-pad">🎮 <strong>Gamepad</strong><span>Plug in Xbox / PS</span></div>
-          <div class="ibadge active" id="badge-mouse">🖱️ <strong>Mouse / Keys</strong><span>Instant laptop tilt</span></div>
+          <div class="ibadge active" id="badge-mouse">🖱️ <strong>Mouse / Keys</strong><span>Instant laptop tilt</span>
+          </div>
         </div>
 
         <button id="btn-start" class="btn-orange">PLAY NOW →</button>
         <div class="lobby-sub-actions">
           <button id="btn-lobby-levels" class="btn-cream" type="button">Select Level (20)</button>
           <button id="btn-lobby-gyro" class="btn-cream" type="button">Enable Phone Gyro</button>
-          <button id="btn-lobby-remote" class="btn-cream" type="button">QR / Remote (<span id="lobby-room">FIZZ</span>)</button>
+          <button id="btn-lobby-remote" class="btn-cream" type="button">QR / Remote (<span
+              id="lobby-room">FIZZ</span>)</button>
         </div>
       </div>
     </section>
@@ -149,9 +156,16 @@
           <div><span>FIZZ CAPS</span><strong id="win-caps">0/80</strong></div>
           <div><span>FALLS</span><strong id="win-falls">0</strong></div>
         </div>
-        <div class="vip-box">
-          <span>FIZZL COLD-DROP REWARD</span>
-          <strong id="win-code">FIZZL-GOLD-30</strong>
+        <div class="coming-box">
+          <svg class="star-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2.2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.1 6.1 20.2l1.2-6.5-4.8-4.6 6.6-.9z" fill="#ffd12a" stroke="#1d1714" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M12 3.8l2.1 4.4 4.7.6-3.4 3.3.3.2L12 9.2z" fill="#fff6b8" opacity="0.7"/>
+          </svg>
+          <span>MORE LEVELS COMING SOON!</span>
+          <svg class="star-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2.2l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.1 6.1 20.2l1.2-6.5-4.8-4.6 6.6-.9z" fill="#ffd12a" stroke="#1d1714" stroke-width="1.4" stroke-linejoin="round"/>
+            <path d="M12 3.8l2.1 4.4 4.7.6-3.4 3.3.3.2L12 9.2z" fill="#fff6b8" opacity="0.7"/>
+          </svg>
         </div>
         <button id="btn-replay" class="btn-orange">PLAY AGAIN</button>
       </div>
@@ -219,4 +233,5 @@
   <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js" defer></script>
   <script src="script.js" defer></script>
 </body>
+
 </html>

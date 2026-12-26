@@ -1719,7 +1719,6 @@ function runGame() {
         document.getElementById('win-time').textContent = elapsed.toFixed(1) + 's';
         document.getElementById('win-caps').textContent = `${totalCaps}/${TOTAL_CAPS}`;
         document.getElementById('win-falls').textContent = falls;
-        document.getElementById('win-code').textContent = falls === 0 ? 'FIZZL-ACE-40' : totalCaps >= Math.round(TOTAL_CAPS * 0.78) ? 'FIZZL-GOLD-30' : 'FIZZL-COLD-20';
         document.getElementById('victory').classList.remove('hidden');
         broadcastState();
       }
