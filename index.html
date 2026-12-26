@@ -40,7 +40,8 @@
           <span id="hud-input-mode" class="mode-txt">MOUSE</span>
         </div>
         <div class="pill timer-pill"><strong id="hud-time">00.0</strong>s</div>
-        <button id="btn-gyro" class="chip-btn" title="Enable Phone Gyroscope">GYRO</button>
+        <button id="btn-pause" class="chip-btn" type="button" title="Pause / Resume (P or Esc)">PAUSE</button>
+        <button id="btn-gyro" class="chip-btn" type="button" title="Enable Phone Gyroscope">GYRO</button>
         <button id="btn-open-remote" class="chip-btn" title="Show QR Code / Open 2nd-Tab Remote">QR / REMOTE</button>
         <button id="btn-mute" class="chip-btn" aria-label="Toggle Sound">🔊</button>
       </div>
@@ -113,6 +114,20 @@
       </div>
     </section>
 
+    <!-- Pause Modal -->
+    <section id="pause-modal" class="overlay hidden">
+      <div class="card pause-card">
+        <div class="drop-pill">GAME PAUSED</div>
+        <h2 class="qr-title">Take a Sip!</h2>
+        <div class="pause-actions">
+          <button id="btn-pause-resume" class="btn-orange" type="button">RESUME</button>
+          <button id="btn-pause-restart" class="btn-cream" type="button">Restart Board</button>
+          <button id="btn-pause-levels" class="btn-cream" type="button">Choose Level (20)</button>
+          <button id="btn-pause-lobby" class="btn-cream" type="button">Exit to Lobby</button>
+        </div>
+      </div>
+    </section>
+
     <!-- 20-Level Selector Modal -->
     <section id="levels-modal" class="overlay hidden">
       <div class="card levels-card">
@@ -152,6 +167,22 @@
         <span id="rem-status" class="rem-status">LINKING…</span>
       </header>
 
+      <!-- Live Level Selector Strip -->
+      <div class="rem-level-bar" aria-label="Select game board">
+        <button id="btn-rem-prev" class="rem-step-btn" type="button" aria-label="Previous board">◀</button>
+        <button id="btn-rem-levels" class="rem-level-btn" type="button">
+          <span id="rem-level-label">1/20 • CITRUS DROP</span>
+          <small>TAP TO CHOOSE</small>
+        </button>
+        <button id="btn-rem-next" class="rem-step-btn" type="button" aria-label="Next board">▶</button>
+      </div>
+
+      <!-- Start / Pause / Restart Controls -->
+      <div class="rem-transport">
+        <button id="btn-rem-toggle" class="btn-orange rem-toggle" type="button">START GAME</button>
+        <button id="btn-rem-restart" class="btn-cream rem-restart" type="button">RESTART</button>
+      </div>
+
       <div id="rem-pad" class="rem-pad" aria-label="Drag or tilt phone to control board">
         <div class="rem-ring outer"></div>
         <div class="rem-ring inner"></div>
@@ -161,13 +192,27 @@
         <span class="rem-angle" id="rem-angle">X: 0° • Y: 0°</span>
       </div>
 
+      <p id="rem-gyro-hint" class="rem-hint" aria-live="polite"></p>
+
       <div class="rem-actions">
         <button id="btn-rem-gyro" class="btn-cream" type="button">ENABLE GYRO</button>
         <button id="btn-rem-hop" class="btn-orange" type="button">FIZZ HOP!</button>
       </div>
-      <button id="btn-rem-zero" class="mini-recal dark" type="button">Recalibrate Level Zero</button>
-      <button id="btn-rem-solo" class="mini-recal" type="button">Play Board on This Device →</button>
+      <div class="rem-foot-btns">
+        <button id="btn-rem-zero" class="mini-recal dark" type="button">Recalibrate Zero</button>
+        <button id="btn-rem-solo" class="mini-recal" type="button">Play on This Device →</button>
+      </div>
     </div>
+
+    <!-- Remote 20-Level Picker Overlay -->
+    <section id="rem-levels-modal" class="overlay hidden">
+      <div class="card levels-card">
+        <div class="drop-pill">REMOTE LEVEL SELECT • 20 BOARDS</div>
+        <h2 class="qr-title">Pick a Board</h2>
+        <div id="rem-levels-grid" class="levels-grid" aria-label="Remote level selector grid"></div>
+        <button id="btn-rem-levels-close" class="mini-recal dark" type="button">Close</button>
+      </div>
+    </section>
   </main>
 
   <script src="script.js"></script>

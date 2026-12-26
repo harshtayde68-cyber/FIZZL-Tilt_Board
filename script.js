@@ -5,7 +5,7 @@
      1. CONFIG        - Physics constants, tilt tuning & room codes
      2. SoundFX       - Wooden clacks, fizzy pops, cap chimes & victory fanfare
      3. createBridge  - Optional 2nd-tab Spirit-Level Gyro Remote sync
-     4. BOARDS        - 3 mathematically verified labyrinth boards
+     4. BOARDS        - 20 mathematically verified labyrinth boards
      5. InputHub      - Real Hardware Gyro + Gamepad API (+ rumble) + Mouse/Keys
      6. runGame()     - Sub-stepped marble physics & 3D-shaded Canvas renderer
      7. runRemote()   - Dedicated phone/tab Spirit-Level Gyro Controller
@@ -736,22 +736,74 @@ const TOTAL_CAPS = BOARDS.reduce((sum, b) => sum + b.caps.length, 0);
 /* ----------------------------------------------------------------------------
    5. Real Hardware Input Helper (Gyroscope + Gamepad API + Rumble)
    ---------------------------------------------------------------------------- */
+let gyroListenerAttached = false;
+let gyroCallback = null;
+
+function mapOrientation(gamma, beta) {
+  let angle = 0;
+  if (screen.orientation && typeof screen.orientation.angle === 'number') {
+    angle = screen.orientation.angle;
+  } else if (typeof window.orientation === 'number') {
+    angle = window.orientation;
+  }
+  const a = ((angle % 360) + 360) % 360;
+  if (a === 90) return { g: beta, b: -gamma };
+  if (a === 270) return { g: -beta, b: gamma };
+  if (a === 180) return { g: -gamma, b: -beta };
+  return { g: gamma, b: beta };
+}
+
 async function enableDeviceGyro(onAngles) {
-  if (!('DeviceOrientationEvent' in window)) return false;
+  if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+    return { ok: false, reason: 'insecure' };
+  }
+  if (!('DeviceOrientationEvent' in window)) {
+    return { ok: false, reason: 'unsupported' };
+  }
   if (typeof DeviceOrientationEvent.requestPermission === 'function') {
     try {
       const res = await DeviceOrientationEvent.requestPermission();
-      if (res !== 'granted') return false;
+      if (res !== 'granted') return { ok: false, reason: 'denied' };
     } catch (_) {
-      return false;
+      return { ok: false, reason: 'denied' };
     }
   }
-  window.addEventListener('deviceorientation', (e) => {
-    if (typeof e.gamma === 'number' && typeof e.beta === 'number') {
-      onAngles(e.gamma, e.beta);
+  gyroCallback = onAngles;
+  let gotReading = false;
+  if (!gyroListenerAttached) {
+    gyroListenerAttached = true;
+    const handleOrient = (e) => {
+      if (typeof e.gamma === 'number' && typeof e.beta === 'number' && gyroCallback) {
+        const mapped = mapOrientation(e.gamma, e.beta);
+        gyroCallback(mapped.g, mapped.b);
+      }
+    };
+    window.addEventListener('deviceorientation', handleOrient, true);
+    if ('ondeviceorientationabsolute' in window) {
+      window.addEventListener('deviceorientationabsolute', handleOrient, true);
     }
+  }
+  // Confirm actual sensor events arrive (desktops often expose DeviceOrientationEvent with null data)
+  const confirmed = await new Promise((resolve) => {
+    const startCb = gyroCallback;
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (gyroCallback === wrapped) gyroCallback = startCb;
+      resolve(val);
+    };
+    const wrapped = (g, b) => {
+      gotReading = true;
+      if (startCb) startCb(g, b);
+      finish(true);
+    };
+    gyroCallback = wrapped;
+    const timer = setTimeout(() => finish(gotReading), 750);
   });
-  return true;
+  if (!confirmed) return { ok: false, reason: 'no-sensor' };
+  return { ok: true, reason: 'ok' };
 }
 
 function triggerGamepadRumble(ms = 90, strong = 0.4) {
@@ -1042,7 +1094,7 @@ function renderQR(canvas, text) {
 
 // Router: Main Board vs Optional 2nd-Tab Gyro Remote
 const remoteMatch = (window.location.hash || '').match(/#remote=([^&]+)/i);
-if (remoteMatch) runRemote(remoteMatch[1]);
+if (remoteMatch) runRemote(decodeURIComponent(remoteMatch[1]));
 else runGame();
 
 /* ----------------------------------------------------------------------------
@@ -1056,6 +1108,7 @@ function runGame() {
   document.getElementById('lobby-room').textContent = room;
 
   let phase = 'lobby'; // lobby | playing | victory
+  let paused = false;
   let boardIdx = 0;
   let elapsed = 0;
   let totalCaps = 0;
@@ -1110,13 +1163,18 @@ function runGame() {
   // Tilt state [-1..1] + zero calibration for gyro
   let rawGyro = { g: 0, b: 0 };
   let zeroGyro = { g: 0, b: 0 };
+  let hasGyroReading = false;
+  let gyroZeroSet = false;
   let gyroOn = false;
   let remoteOn = false;
+  let lastRemoteAt = 0;
   let remoteTilt = { x: 0, y: 0 };
   let mouseTilt = { x: 0, y: 0 };
+  let lastMouseAt = 0;
   let keys = new Set();
   let padConnected = false;
   let padJumpPrev = false;
+  let padStartPrev = false;
 
   let tiltX = 0;
   let tiltY = 0;
@@ -1128,16 +1186,100 @@ function runGame() {
   let bumpers = [];
   let particles = [];
 
+  function broadcastState() {
+    bridge.send('STATE', {
+      phase,
+      paused,
+      boardIdx,
+      boardName: BOARDS[boardIdx].name,
+      totalBoards: BOARDS.length,
+      capsGot: caps.filter((c) => c.got).length,
+      capsTotal: caps.length,
+      cleared: [...cleared]
+    });
+  }
+
+  function setPaused(next) {
+    if (phase !== 'playing') return;
+    paused = Boolean(next);
+    document.getElementById('pause-modal').classList.toggle('hidden', !paused);
+    const btn = document.getElementById('btn-pause');
+    if (btn) {
+      btn.textContent = paused ? 'RESUME' : 'PAUSE';
+      btn.classList.toggle('active', paused);
+    }
+    if (paused) {
+      tiltX = 0;
+      tiltY = 0;
+    }
+    broadcastState();
+  }
+
+  function toggleStartPause() {
+    if (phase === 'lobby' || phase === 'victory') {
+      startGame(boardIdx);
+    } else {
+      setPaused(!paused);
+    }
+  }
+
+  function goLobby() {
+    paused = false;
+    phase = 'lobby';
+    document.getElementById('pause-modal').classList.add('hidden');
+    document.getElementById('victory').classList.add('hidden');
+    document.getElementById('levels-modal').classList.add('hidden');
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('play-footer').classList.add('hidden');
+    document.getElementById('lobby').classList.remove('hidden');
+    broadcastState();
+  }
+
   const bridge = createBridge(room, (type, data) => {
     if (type === 'HELLO') {
       remoteOn = true;
+      lastRemoteAt = performance.now();
       bridge.send('CONNECTED', {});
+      broadcastState();
     } else if (type === 'TILT') {
       remoteOn = true;
-      remoteTilt.x = Math.max(-1, Math.min(1, data.x));
-      remoteTilt.y = Math.max(-1, Math.min(1, data.y));
+      lastRemoteAt = performance.now();
+      remoteTilt.x = Math.max(-1, Math.min(1, Number(data.x) || 0));
+      remoteTilt.y = Math.max(-1, Math.min(1, Number(data.y) || 0));
     } else if (type === 'HOP') {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
       doHop();
+    } else if (type === 'START_PAUSE') {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
+      toggleStartPause();
+    } else if (type === 'PAUSE') {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
+      if (phase === 'playing') setPaused(true);
+    } else if (type === 'RESUME') {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
+      if (phase === 'playing') setPaused(false);
+    } else if (type === 'RESTART') {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
+      if (phase === 'playing') {
+        setPaused(false);
+        loadBoard(boardIdx, true);
+      } else {
+        startGame(boardIdx);
+      }
+    } else if (type === 'SELECT_LEVEL') {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
+      const idx = Math.max(0, Math.min(BOARDS.length - 1, Math.floor(Number(data.idx) || 0)));
+      startGame(idx);
+    } else if (type === 'GET_STATE') {
+      remoteOn = true;
+      lastRemoteAt = performance.now();
+      broadcastState();
     }
   });
 
@@ -1150,24 +1292,35 @@ function runGame() {
     particles = [];
     updateHUD();
     if (announce && phase === 'playing') showBoardToast(idx);
+    broadcastState();
   }
 
   function startGame(startIdx = 0) {
     SoundFX.ensure();
+    const freshRun = phase !== 'playing' || startIdx === 0;
     phase = 'playing';
-    elapsed = 0;
-    totalCaps = 0;
-    falls = 0;
+    paused = false;
+    if (freshRun) {
+      elapsed = 0;
+      totalCaps = 0;
+      falls = 0;
+    }
+    const pauseBtn = document.getElementById('btn-pause');
+    if (pauseBtn) {
+      pauseBtn.textContent = 'PAUSE';
+      pauseBtn.classList.remove('active');
+    }
     document.getElementById('lobby').classList.add('hidden');
     document.getElementById('victory').classList.add('hidden');
     document.getElementById('levels-modal').classList.add('hidden');
+    document.getElementById('pause-modal').classList.add('hidden');
     document.getElementById('hud').classList.remove('hidden');
     document.getElementById('play-footer').classList.remove('hidden');
     loadBoard(startIdx, true);
   }
 
   function doHop() {
-    if (phase !== 'playing' || ball.z > 0.01 || ball.falling > 0) return;
+    if (phase !== 'playing' || paused || ball.z > 0.01 || ball.falling > 0) return;
     ball.vz = CONFIG.HOP_VZ;
     SoundFX.hop();
     spawnFizz(ball.x, ball.y, '#ffd12a', 10);
@@ -1204,8 +1357,11 @@ function runGame() {
         const gx = Math.abs(gp.axes[0] || 0) > 0.12 ? gp.axes[0] : 0;
         const gy = Math.abs(gp.axes[1] || 0) > 0.12 ? gp.axes[1] : 0;
         const btnA = Boolean(gp.buttons[0] && gp.buttons[0].pressed);
+        const btnStart = Boolean(gp.buttons[9] && gp.buttons[9].pressed);
         if (btnA && !padJumpPrev) doHop();
+        if (btnStart && !padStartPrev) toggleStartPause();
         padJumpPrev = btnA;
+        padStartPrev = btnStart;
         if (gx !== 0 || gy !== 0) {
           tx = gx; ty = gy; mode = 'GAMEPAD';
         }
@@ -1213,17 +1369,18 @@ function runGame() {
     }
 
     // 2. Real Hardware Gyroscope on this device
-    if (mode === 'MOUSE' && gyroOn) {
+    if (mode === 'MOUSE' && gyroOn && hasGyroReading) {
       tx = Math.max(-1, Math.min(1, (rawGyro.g - zeroGyro.g) / CONFIG.MAX_TILT_DEG));
       ty = Math.max(-1, Math.min(1, (rawGyro.b - zeroGyro.b) / CONFIG.MAX_TILT_DEG));
       mode = 'GYRO';
     }
 
-    // 3. Optional 2nd-Tab Spirit-Level Gyro Remote
-    if (mode === 'MOUSE' && remoteOn) {
-      if (Math.abs(remoteTilt.x) > 0.02 || Math.abs(remoteTilt.y) > 0.02) {
-        tx = remoteTilt.x; ty = remoteTilt.y; mode = 'REMOTE';
-      }
+    // 3. Optional 2nd-Tab Spirit-Level Gyro Remote (owns tilt even near level!)
+    const remoteFresh = remoteOn && (performance.now() - lastRemoteAt) < 12000;
+    if (mode === 'MOUSE' && remoteFresh && lastRemoteAt >= lastMouseAt) {
+      tx = remoteTilt.x;
+      ty = remoteTilt.y;
+      mode = 'REMOTE';
     }
 
     // 4. Keyboard arrows / WASD
@@ -1339,6 +1496,7 @@ function runGame() {
         totalCaps++;
         SoundFX.cap();
         spawnFizz(c.x, c.y, '#ffd12a', 16);
+        broadcastState();
       }
     }
 
@@ -1371,11 +1529,13 @@ function runGame() {
         loadBoard(boardIdx + 1, true);
       } else {
         phase = 'victory';
+        paused = false;
         document.getElementById('win-time').textContent = elapsed.toFixed(1) + 's';
         document.getElementById('win-caps').textContent = `${totalCaps}/${TOTAL_CAPS}`;
         document.getElementById('win-falls').textContent = falls;
         document.getElementById('win-code').textContent = falls === 0 ? 'FIZZL-ACE-40' : totalCaps >= Math.round(TOTAL_CAPS * 0.78) ? 'FIZZL-GOLD-30' : 'FIZZL-COLD-20';
         document.getElementById('victory').classList.remove('hidden');
+        broadcastState();
       }
     }
   }
@@ -1576,9 +1736,11 @@ function runGame() {
     clock += dt;
 
     pollInputs();
-    if (phase === 'playing') {
+    if (phase === 'playing' && !paused) {
       elapsed += dt;
       stepPhysics(dt);
+      updateHUD();
+    } else if (phase === 'playing') {
       updateHUD();
     }
     for (const pt of particles) { pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt; }
@@ -1593,12 +1755,23 @@ function runGame() {
     const r = canvas.getBoundingClientRect();
     mouseTilt.x = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
     mouseTilt.y = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
+    lastMouseAt = performance.now();
   });
-  canvas.addEventListener('pointerdown', () => { if (phase === 'playing') doHop(); });
+  canvas.addEventListener('pointerdown', () => { if (phase === 'playing' && !paused) doHop(); });
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
     keys.add(k);
-    if (k === ' ' && phase === 'playing') { e.preventDefault(); doHop(); }
+    if (k === ' ' && phase === 'playing' && !paused) { e.preventDefault(); doHop(); }
+    if ((k === 'p' || k === 'escape') && phase === 'playing') {
+      e.preventDefault();
+      if (!document.getElementById('levels-modal').classList.contains('hidden')) {
+        document.getElementById('levels-modal').classList.add('hidden');
+      } else if (!document.getElementById('qr-modal').classList.contains('hidden')) {
+        document.getElementById('qr-modal').classList.add('hidden');
+      } else {
+        setPaused(!paused);
+      }
+    }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
   window.addEventListener('gamepadconnected', () => {
@@ -1606,14 +1779,37 @@ function runGame() {
     document.getElementById('badge-pad').classList.add('active');
   });
 
+  const gyroMessage = (reason) => {
+    if (reason === 'insecure') return 'Gyro needs HTTPS';
+    if (reason === 'denied') return 'Gyro blocked';
+    if (reason === 'unsupported') return 'No Gyro API';
+    return 'No gyro sensor';
+  };
+
   const activateGyro = async () => {
-    const ok = await enableDeviceGyro((g, b) => { rawGyro = { g, b }; });
-    if (ok) {
+    const lobbyBtn = document.getElementById('btn-lobby-gyro');
+    const hudBtn = document.getElementById('btn-gyro');
+    lobbyBtn.textContent = 'Checking Gyro…';
+    const res = await enableDeviceGyro((g, b) => {
+      rawGyro = { g, b };
+      hasGyroReading = true;
+      if (!gyroZeroSet) {
+        zeroGyro = { g, b };
+        gyroZeroSet = true;
+      }
+    });
+    if (res.ok) {
       gyroOn = true;
-      zeroGyro = { ...rawGyro };
-      document.getElementById('btn-gyro').classList.add('active');
+      if (hasGyroReading) { zeroGyro = { ...rawGyro }; gyroZeroSet = true; }
+      hudBtn.classList.add('active');
+      hudBtn.textContent = 'GYRO ON';
       document.getElementById('badge-gyro').classList.add('active');
-      document.getElementById('btn-lobby-gyro').textContent = 'Phone Gyro Enabled ✓';
+      lobbyBtn.textContent = 'Phone Gyro Enabled ✓';
+    } else {
+      gyroOn = false;
+      hudBtn.classList.remove('active');
+      hudBtn.textContent = 'GYRO';
+      lobbyBtn.textContent = gyroMessage(res.reason) + ' (Retry)';
     }
   };
 
@@ -1653,6 +1849,17 @@ function runGame() {
 
   document.getElementById('btn-start').addEventListener('click', () => startGame(0));
   document.getElementById('btn-replay').addEventListener('click', () => startGame(0));
+  document.getElementById('btn-pause').addEventListener('click', () => setPaused(!paused));
+  document.getElementById('btn-pause-resume').addEventListener('click', () => setPaused(false));
+  document.getElementById('btn-pause-restart').addEventListener('click', () => {
+    setPaused(false);
+    loadBoard(boardIdx, true);
+  });
+  document.getElementById('btn-pause-levels').addEventListener('click', () => {
+    setPaused(false);
+    showLevelsModal();
+  });
+  document.getElementById('btn-pause-lobby').addEventListener('click', goLobby);
   document.getElementById('btn-levels').addEventListener('click', showLevelsModal);
   document.getElementById('btn-lobby-levels').addEventListener('click', showLevelsModal);
   document.getElementById('btn-levels-close').addEventListener('click', () => {
@@ -1674,7 +1881,10 @@ function runGame() {
   document.getElementById('btn-qr-close').addEventListener('click', () => {
     document.getElementById('qr-modal').classList.add('hidden');
   });
-  document.getElementById('btn-recal').addEventListener('click', () => { zeroGyro = { ...rawGyro }; });
+  document.getElementById('btn-recal').addEventListener('click', () => {
+    if (hasGyroReading) { zeroGyro = { ...rawGyro }; gyroZeroSet = true; }
+    else { gyroZeroSet = false; }
+  });
   document.getElementById('btn-mute').addEventListener('click', (e) => {
     SoundFX.muted = !SoundFX.muted;
     e.target.textContent = SoundFX.muted ? '🔇' : '🔊';
@@ -1693,24 +1903,132 @@ function runRemote(room) {
   const bubble = document.getElementById('rem-bubble');
   const angleTxt = document.getElementById('rem-angle');
   const statusEl = document.getElementById('rem-status');
+  const toggleBtn = document.getElementById('btn-rem-toggle');
+  const levelLabel = document.getElementById('rem-level-label');
+  const prevBtn = document.getElementById('btn-rem-prev');
+  const nextBtn = document.getElementById('btn-rem-next');
+  const pickBtn = document.getElementById('btn-rem-levels');
+  const restartBtn = document.getElementById('btn-rem-restart');
+  const remModal = document.getElementById('rem-levels-modal');
+  const remGrid = document.getElementById('rem-levels-grid');
+  const remHint = document.getElementById('rem-gyro-hint');
 
   let raw = { g: 0, b: 0 };
   let zero = { g: 0, b: 0 };
+  let hasReading = false;
+  let zeroSet = false;
   let gyroOn = false;
+  let linked = false;
+  let lastSendAt = 0;
 
-  const bridge = createBridge(room, (type) => {
-    if (type === 'CONNECTED') statusEl.textContent = `LINKED: ${room}`;
+  let hostState = {
+    phase: 'lobby',
+    paused: false,
+    boardIdx: 0,
+    boardName: BOARDS[0].name,
+    totalBoards: BOARDS.length,
+    capsGot: 0,
+    capsTotal: BOARDS[0].caps.length,
+    cleared: []
+  };
+
+  function syncRemoteUI() {
+    if (!linked) {
+      statusEl.textContent = 'LINKING…';
+      statusEl.className = 'rem-status';
+    } else if (hostState.phase === 'playing' && hostState.paused) {
+      statusEl.textContent = `PAUSED • ${room}`;
+      statusEl.className = 'rem-status paused';
+    } else if (hostState.phase === 'playing') {
+      statusEl.textContent = `LIVE • ${hostState.capsGot}/${hostState.capsTotal} CAPS`;
+      statusEl.className = 'rem-status';
+    } else if (hostState.phase === 'victory') {
+      statusEl.textContent = `CLEARED • ${room}`;
+      statusEl.className = 'rem-status';
+    } else {
+      statusEl.textContent = `LINKED: ${room}`;
+      statusEl.className = 'rem-status';
+    }
+
+    if (hostState.phase === 'playing' && !hostState.paused) {
+      toggleBtn.textContent = 'PAUSE';
+      toggleBtn.classList.add('is-pause');
+    } else if (hostState.phase === 'playing' && hostState.paused) {
+      toggleBtn.textContent = 'RESUME';
+      toggleBtn.classList.remove('is-pause');
+    } else if (hostState.phase === 'victory') {
+      toggleBtn.textContent = 'PLAY AGAIN';
+      toggleBtn.classList.remove('is-pause');
+    } else {
+      toggleBtn.textContent = 'START GAME';
+      toggleBtn.classList.remove('is-pause');
+    }
+
+    const idx = Math.max(0, Math.min(BOARDS.length - 1, hostState.boardIdx));
+    levelLabel.textContent = `${idx + 1}/${BOARDS.length} • ${BOARDS[idx].name}`;
+    prevBtn.disabled = idx <= 0;
+    nextBtn.disabled = idx >= BOARDS.length - 1;
+  }
+
+  function renderRemoteLevels() {
+    const clearedSet = new Set(hostState.cleared || []);
+    remGrid.innerHTML = '';
+    BOARDS.forEach((b, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'level-tile';
+      if (i === hostState.boardIdx) btn.classList.add('current');
+      if (clearedSet.has(i)) btn.classList.add('cleared');
+      btn.innerHTML =
+        `<span class="lt-num">${i + 1}${clearedSet.has(i) ? ' ✓' : ''}</span>` +
+        `<strong class="lt-name">${b.name}</strong>`;
+      btn.addEventListener('click', () => {
+        remModal.classList.add('hidden');
+        selectBoard(i);
+      });
+      remGrid.appendChild(btn);
+    });
+  }
+
+  function selectBoard(idx) {
+    const clamped = Math.max(0, Math.min(BOARDS.length - 1, idx));
+    hostState.boardIdx = clamped;
+    hostState.boardName = BOARDS[clamped].name;
+    hostState.phase = 'playing';
+    hostState.paused = false;
+    syncRemoteUI();
+    bridge.send('SELECT_LEVEL', { idx: clamped });
+  }
+
+  const bridge = createBridge(room, (type, data) => {
+    if (type === 'CONNECTED') {
+      linked = true;
+      syncRemoteUI();
+    } else if (type === 'STATE') {
+      linked = true;
+      hostState = { ...hostState, ...data };
+      syncRemoteUI();
+    }
   });
-  bridge.send('HELLO');
-  setTimeout(() => bridge.send('HELLO'), 350);
 
-  function setTilt(nx, ny) {
+  bridge.send('HELLO');
+  const helloTimer = setInterval(() => {
+    if (!linked) bridge.send('HELLO');
+    else clearInterval(helloTimer);
+  }, 1200);
+  syncRemoteUI();
+
+  function setTilt(nx, ny, forceSend = false) {
     const cx = Math.max(-1, Math.min(1, nx));
     const cy = Math.max(-1, Math.min(1, ny));
     bubble.style.left = `${50 + cx * 34}%`;
     bubble.style.top = `${50 + cy * 34}%`;
     angleTxt.textContent = `X: ${Math.round(cx * CONFIG.MAX_TILT_DEG)}° • Y: ${Math.round(cy * CONFIG.MAX_TILT_DEG)}°`;
-    bridge.send('TILT', { x: cx, y: cy });
+    const now = performance.now();
+    if (forceSend || now - lastSendAt >= 33) {
+      lastSendAt = now;
+      bridge.send('TILT', { x: cx, y: cy });
+    }
   }
 
   let ptr = null;
@@ -1718,21 +2036,85 @@ function runRemote(room) {
     const r = pad.getBoundingClientRect();
     setTilt(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
   };
-  pad.addEventListener('pointerdown', (e) => { e.preventDefault(); ptr = e.pointerId; pad.setPointerCapture(e.pointerId); fromPtr(e); });
+  const releasePtr = (e) => {
+    if (e && ptr !== null && e.pointerId !== ptr) return;
+    ptr = null;
+    setTilt(0, 0, true);
+  };
+  pad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    ptr = e.pointerId;
+    try { pad.setPointerCapture(e.pointerId); } catch (_) {}
+    fromPtr(e);
+  });
   pad.addEventListener('pointermove', (e) => { if (e.pointerId === ptr) fromPtr(e); });
-  pad.addEventListener('pointerup', (e) => { if (e.pointerId === ptr) { ptr = null; setTilt(0, 0); } });
+  pad.addEventListener('pointerup', releasePtr);
+  pad.addEventListener('pointercancel', releasePtr);
+  pad.addEventListener('lostpointercapture', releasePtr);
+
+  toggleBtn.addEventListener('click', () => {
+    bridge.send('START_PAUSE');
+    if (hostState.phase === 'playing') hostState.paused = !hostState.paused;
+    else { hostState.phase = 'playing'; hostState.paused = false; }
+    syncRemoteUI();
+  });
+
+  restartBtn.addEventListener('click', () => {
+    bridge.send('RESTART');
+  });
+
+  prevBtn.addEventListener('click', () => selectBoard(hostState.boardIdx - 1));
+  nextBtn.addEventListener('click', () => selectBoard(hostState.boardIdx + 1));
+  pickBtn.addEventListener('click', () => {
+    renderRemoteLevels();
+    remModal.classList.remove('hidden');
+  });
+  document.getElementById('btn-rem-levels-close').addEventListener('click', () => {
+    remModal.classList.add('hidden');
+  });
 
   document.getElementById('btn-rem-gyro').addEventListener('click', async (e) => {
-    const ok = await enableDeviceGyro((g, b) => {
+    const btn = e.currentTarget;
+    btn.textContent = 'CHECKING…';
+    if (remHint) remHint.textContent = '';
+    const res = await enableDeviceGyro((g, b) => {
       raw = { g, b };
+      hasReading = true;
+      if (!zeroSet) { zero = { g, b }; zeroSet = true; }
       if (gyroOn && ptr === null) {
         setTilt((g - zero.g) / CONFIG.MAX_TILT_DEG, (b - zero.b) / CONFIG.MAX_TILT_DEG);
       }
     });
-    if (ok) { gyroOn = true; zero = { ...raw }; e.target.textContent = 'GYRO LIVE ✓'; }
+    if (res.ok) {
+      gyroOn = true;
+      if (hasReading) { zero = { ...raw }; zeroSet = true; }
+      btn.textContent = 'GYRO LIVE ✓';
+      btn.classList.add('active');
+      if (remHint) remHint.textContent = 'Tilt your device to steer — tap Recalibrate anytime.';
+    } else {
+      gyroOn = false;
+      btn.classList.remove('active');
+      btn.textContent = 'ENABLE GYRO';
+      if (remHint) {
+        if (res.reason === 'insecure') remHint.textContent = 'Gyro requires HTTPS — drag the spirit-level pad instead.';
+        else if (res.reason === 'denied') remHint.textContent = 'Motion permission denied — allow it in browser settings or drag the pad.';
+        else if (res.reason === 'unsupported') remHint.textContent = 'This browser has no Gyro API — drag the spirit-level pad.';
+        else remHint.textContent = 'No motion sensor detected — drag the spirit-level pad on desktop.';
+      }
+    }
   });
+
   document.getElementById('btn-rem-hop').addEventListener('pointerdown', (e) => { e.preventDefault(); bridge.send('HOP'); });
-  document.getElementById('btn-rem-zero').addEventListener('click', () => { zero = { ...raw }; });
+  document.getElementById('btn-rem-zero').addEventListener('click', () => {
+    if (hasReading) {
+      zero = { ...raw };
+      zeroSet = true;
+      setTilt(0, 0, true);
+      if (remHint) remHint.textContent = 'Level zero recalibrated!';
+    } else if (remHint) {
+      remHint.textContent = 'Enable Gyro first or drag the spirit-level pad.';
+    }
+  });
   document.getElementById('btn-rem-solo').addEventListener('click', () => {
     window.location.hash = '';
     window.location.reload();
