@@ -9,7 +9,7 @@ A fast, tactile 3D-shaded wooden labyrinth game built for **FIZZL™**, an origi
 - **Brand:** Original code-drawn SVG logo, procedural Web Audio SFX (wood knocks, bumper pops, cap chimes, fall & victory fanfare), and a post-run cold-drop reward screen.
 
 ## Features
-- **3 Handcrafted Boards:** `CITRUS DROP`, `BERRY TWIST`, and `FIZZL GRAND` — collect golden Fizzl bottle caps (`0/9`), bounce off citrus bumpers, hop over hazard holes, and drop into the `GO` pocket.
+- **20 Handcrafted Boards:** Escalating across 4 chapters — Citrus Warmup, Bumper Arcade, Hazard Runs, and Master Drops — from `CITRUS DROP` to `FIZZL ROYALE`. Includes a 20-board level selector, transient board banners, cleared-board tracking (`localStorage`), and **80** golden Fizzl bottle caps to collect before dropping into the `GO` pocket.
 - **Sub-Stepped Marble Physics:** 4 sub-steps per frame with wall collision, hop arc & dynamic contact shadow, hazard fall respawn, and fizz burst particles.
 - **Real Hardware Controls (zero setup):**
   1. **Gamepad API** — Plug in an Xbox/PlayStation controller (left stick to tilt, `A` to Fizz Hop, with dual-rumble haptic feedback).

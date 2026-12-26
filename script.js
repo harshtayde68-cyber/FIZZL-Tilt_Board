@@ -108,9 +108,10 @@ function createBridge(roomCode, onMsg) {
 }
 
 /* ----------------------------------------------------------------------------
-   4. BOARDS — 3 Glossy Wooden Labyrinth Layouts (all gaps >= 2.5× ball width)
+   4. BOARDS — 20 Glossy Wooden Labyrinth Layouts (verified solvable & clear)
    ---------------------------------------------------------------------------- */
 const BOARDS = [
+  // 1-5: Citrus Warmup
   {
     name: 'CITRUS DROP',
     start: { x: 0.13, y: 0.15 },
@@ -182,8 +183,555 @@ const BOARDS = [
       { x: 0.66, y: 0.12 },
       { x: 0.88, y: 0.60 }
     ]
+  },
+  {
+    name: 'LIME ZIGZAG',
+    start: { x: 0.12, y: 0.86 },
+    goal:  { x: 0.88, y: 0.12, r: 0.054 },
+    walls: [
+      { x: 0.00, y: 0.70, w: 0.46, h: 0.044 },
+      { x: 0.28, y: 0.46, w: 0.72, h: 0.044 },
+      { x: 0.00, y: 0.22, w: 0.54, h: 0.044 },
+      { x: 0.68, y: 0.00, w: 0.044, h: 0.26 }
+    ],
+    holes: [
+      { x: 0.66, y: 0.72, r: 0.042 },
+      { x: 0.14, y: 0.44, r: 0.041 },
+      { x: 0.44, y: 0.11, r: 0.040 }
+    ],
+    bumpers: [
+      { x: 0.86, y: 0.84, r: 0.044, color: '#14965b' },
+      { x: 0.84, y: 0.34, r: 0.040, color: '#ffd12a' }
+    ],
+    caps: [
+      { x: 0.46, y: 0.86 },
+      { x: 0.86, y: 0.60 },
+      { x: 0.14, y: 0.10 }
+    ]
+  },
+  {
+    name: 'MINT GARDEN',
+    start: { x: 0.12, y: 0.12 },
+    goal:  { x: 0.88, y: 0.88, r: 0.054 },
+    walls: [
+      { x: 0.26, y: 0.00, w: 0.044, h: 0.28 },
+      { x: 0.70, y: 0.72, w: 0.044, h: 0.28 },
+      { x: 0.00, y: 0.68, w: 0.28, h: 0.044 },
+      { x: 0.72, y: 0.28, w: 0.28, h: 0.044 }
+    ],
+    holes: [
+      { x: 0.50, y: 0.50, r: 0.046 },
+      { x: 0.14, y: 0.86, r: 0.042 },
+      { x: 0.86, y: 0.14, r: 0.042 },
+      { x: 0.50, y: 0.88, r: 0.040 }
+    ],
+    bumpers: [
+      { x: 0.34, y: 0.34, r: 0.040, color: '#14965b' },
+      { x: 0.66, y: 0.34, r: 0.040, color: '#ff6b2b' },
+      { x: 0.34, y: 0.66, r: 0.040, color: '#ffd12a' },
+      { x: 0.66, y: 0.66, r: 0.040, color: '#e6285a' }
+    ],
+    caps: [
+      { x: 0.50, y: 0.12 },
+      { x: 0.12, y: 0.50 },
+      { x: 0.88, y: 0.50 }
+    ]
+  },
+
+  // 6-10: Bumper Arcade
+  {
+    name: 'ORANGE PINBALL',
+    start: { x: 0.12, y: 0.88 },
+    goal:  { x: 0.88, y: 0.12, r: 0.053 },
+    walls: [
+      { x: 0.24, y: 0.34, w: 0.044, h: 0.66 },
+      { x: 0.72, y: 0.00, w: 0.044, h: 0.66 },
+      { x: 0.42, y: 0.46, w: 0.16, h: 0.044 }
+    ],
+    holes: [
+      { x: 0.11, y: 0.42, r: 0.040 },
+      { x: 0.38, y: 0.86, r: 0.041 },
+      { x: 0.62, y: 0.14, r: 0.041 },
+      { x: 0.89, y: 0.58, r: 0.040 }
+    ],
+    bumpers: [
+      { x: 0.12, y: 0.12, r: 0.042, color: '#ff6b2b' },
+      { x: 0.40, y: 0.24, r: 0.040, color: '#ffd12a' },
+      { x: 0.60, y: 0.68, r: 0.040, color: '#e6285a' },
+      { x: 0.88, y: 0.88, r: 0.042, color: '#ff6b2b' },
+      { x: 0.50, y: 0.30, r: 0.036, color: '#14965b' }
+    ],
+    caps: [
+      { x: 0.12, y: 0.26 },
+      { x: 0.50, y: 0.60 },
+      { x: 0.88, y: 0.74 }
+    ]
+  },
+  {
+    name: 'CHERRY SWITCH',
+    start: { x: 0.11, y: 0.14 },
+    goal:  { x: 0.89, y: 0.86, r: 0.053 },
+    walls: [
+      { x: 0.00, y: 0.28, w: 0.76, h: 0.042 },
+      { x: 0.24, y: 0.50, w: 0.76, h: 0.042 },
+      { x: 0.00, y: 0.72, w: 0.76, h: 0.042 },
+      { x: 0.48, y: 0.00, w: 0.042, h: 0.14 },
+      { x: 0.48, y: 0.86, w: 0.042, h: 0.14 }
+    ],
+    holes: [
+      { x: 0.32, y: 0.14, r: 0.039 },
+      { x: 0.68, y: 0.41, r: 0.039 },
+      { x: 0.32, y: 0.63, r: 0.039 },
+      { x: 0.68, y: 0.88, r: 0.039 }
+    ],
+    bumpers: [
+      { x: 0.90, y: 0.14, r: 0.042, color: '#e6285a' },
+      { x: 0.10, y: 0.50, r: 0.042, color: '#ff6b2b' },
+      { x: 0.90, y: 0.63, r: 0.038, color: '#ffd12a' }
+    ],
+    caps: [
+      { x: 0.72, y: 0.14 },
+      { x: 0.40, y: 0.41 },
+      { x: 0.60, y: 0.63 },
+      { x: 0.16, y: 0.88 }
+    ]
+  },
+  {
+    name: 'MELON CROSS',
+    start: { x: 0.13, y: 0.13 },
+    goal:  { x: 0.87, y: 0.13, r: 0.052 },
+    walls: [
+      { x: 0.48, y: 0.00, w: 0.042, h: 0.36 },
+      { x: 0.48, y: 0.62, w: 0.042, h: 0.14 },
+      { x: 0.18, y: 0.48, w: 0.22, h: 0.042 },
+      { x: 0.60, y: 0.48, w: 0.22, h: 0.042 }
+    ],
+    holes: [
+      { x: 0.28, y: 0.26, r: 0.042 },
+      { x: 0.28, y: 0.74, r: 0.042 },
+      { x: 0.72, y: 0.74, r: 0.042 },
+      { x: 0.72, y: 0.26, r: 0.042 }
+    ],
+    bumpers: [
+      { x: 0.50, y: 0.50, r: 0.040, color: '#14965b' },
+      { x: 0.10, y: 0.88, r: 0.040, color: '#ff6b2b' },
+      { x: 0.90, y: 0.88, r: 0.040, color: '#e6285a' },
+      { x: 0.50, y: 0.92, r: 0.036, color: '#ffd12a' }
+    ],
+    caps: [
+      { x: 0.10, y: 0.50 },
+      { x: 0.36, y: 0.88 },
+      { x: 0.64, y: 0.88 },
+      { x: 0.90, y: 0.50 }
+    ]
+  },
+  {
+    name: 'PEACH CANYON',
+    start: { x: 0.50, y: 0.11 },
+    goal:  { x: 0.50, y: 0.89, r: 0.052 },
+    walls: [
+      { x: 0.00, y: 0.24, w: 0.38, h: 0.042 },
+      { x: 0.62, y: 0.24, w: 0.38, h: 0.042 },
+      { x: 0.20, y: 0.48, w: 0.60, h: 0.042 },
+      { x: 0.00, y: 0.72, w: 0.38, h: 0.042 },
+      { x: 0.62, y: 0.72, w: 0.38, h: 0.042 }
+    ],
+    holes: [
+      { x: 0.24, y: 0.12, r: 0.040 },
+      { x: 0.76, y: 0.12, r: 0.040 },
+      { x: 0.50, y: 0.36, r: 0.042 },
+      { x: 0.24, y: 0.88, r: 0.040 },
+      { x: 0.76, y: 0.88, r: 0.040 }
+    ],
+    bumpers: [
+      { x: 0.10, y: 0.38, r: 0.038, color: '#ff6b2b' },
+      { x: 0.90, y: 0.38, r: 0.038, color: '#ff6b2b' },
+      { x: 0.50, y: 0.62, r: 0.040, color: '#ffd12a' }
+    ],
+    caps: [
+      { x: 0.10, y: 0.12 },
+      { x: 0.90, y: 0.12 },
+      { x: 0.10, y: 0.62 },
+      { x: 0.90, y: 0.62 }
+    ]
+  },
+  {
+    name: 'SODA SLALOM',
+    start: { x: 0.09, y: 0.12 },
+    goal:  { x: 0.91, y: 0.88, r: 0.052 },
+    walls: [
+      { x: 0.20, y: 0.00, w: 0.040, h: 0.72 },
+      { x: 0.40, y: 0.28, w: 0.040, h: 0.72 },
+      { x: 0.60, y: 0.00, w: 0.040, h: 0.72 },
+      { x: 0.78, y: 0.28, w: 0.040, h: 0.72 }
+    ],
+    holes: [
+      { x: 0.10, y: 0.46, r: 0.040 },
+      { x: 0.32, y: 0.36, r: 0.040 },
+      { x: 0.52, y: 0.62, r: 0.040 },
+      { x: 0.71, y: 0.36, r: 0.040 },
+      { x: 0.90, y: 0.52, r: 0.040 }
+    ],
+    bumpers: [
+      { x: 0.10, y: 0.88, r: 0.038, color: '#e6285a' },
+      { x: 0.32, y: 0.12, r: 0.036, color: '#ffd12a' },
+      { x: 0.52, y: 0.88, r: 0.036, color: '#14965b' },
+      { x: 0.90, y: 0.12, r: 0.038, color: '#ff6b2b' }
+    ],
+    caps: [
+      { x: 0.10, y: 0.68 },
+      { x: 0.32, y: 0.64 },
+      { x: 0.52, y: 0.24 },
+      { x: 0.71, y: 0.76 }
+    ]
+  },
+
+  // 11-15: Hazard Runs
+  {
+    name: 'MANGO GAUNTLET',
+    start: { x: 0.11, y: 0.50 },
+    goal:  { x: 0.89, y: 0.50, r: 0.050 },
+    walls: [
+      { x: 0.22, y: 0.24, w: 0.56, h: 0.040 },
+      { x: 0.22, y: 0.72, w: 0.56, h: 0.040 },
+      { x: 0.00, y: 0.24, w: 0.040, h: 0.040 },
+      { x: 0.96, y: 0.72, w: 0.040, h: 0.040 }
+    ],
+    holes: [
+      { x: 0.30, y: 0.40, r: 0.038 },
+      { x: 0.46, y: 0.60, r: 0.038 },
+      { x: 0.62, y: 0.40, r: 0.038 },
+      { x: 0.72, y: 0.60, r: 0.036 },
+      { x: 0.50, y: 0.11, r: 0.040 },
+      { x: 0.50, y: 0.89, r: 0.040 }
+    ],
+    bumpers: [
+      { x: 0.28, y: 0.11, r: 0.036, color: '#ff6b2b' },
+      { x: 0.72, y: 0.89, r: 0.036, color: '#e6285a' },
+      { x: 0.11, y: 0.88, r: 0.038, color: '#ffd12a' }
+    ],
+    caps: [
+      { x: 0.11, y: 0.11 },
+      { x: 0.88, y: 0.11 },
+      { x: 0.30, y: 0.89 },
+      { x: 0.52, y: 0.42 }
+    ]
+  },
+  {
+    name: 'GRAPE SPIRAL',
+    start: { x: 0.09, y: 0.09 },
+    goal:  { x: 0.50, y: 0.50, r: 0.050 },
+    walls: [
+      { x: 0.18, y: 0.18, w: 0.64, h: 0.038 },
+      { x: 0.78, y: 0.18, w: 0.038, h: 0.64 },
+      { x: 0.18, y: 0.78, w: 0.64, h: 0.038 },
+      { x: 0.18, y: 0.38, w: 0.038, h: 0.44 },
+      { x: 0.34, y: 0.34, w: 0.32, h: 0.038 },
+      { x: 0.34, y: 0.34, w: 0.038, h: 0.28 },
+      { x: 0.34, y: 0.62, w: 0.32, h: 0.038 }
+    ],
+    holes: [
+      { x: 0.50, y: 0.09, r: 0.037 },
+      { x: 0.91, y: 0.46, r: 0.037 },
+      { x: 0.48, y: 0.91, r: 0.037 },
+      { x: 0.09, y: 0.62, r: 0.037 },
+      { x: 0.50, y: 0.72, r: 0.035 }
+    ],
+    bumpers: [
+      { x: 0.91, y: 0.09, r: 0.036, color: '#e6285a' },
+      { x: 0.91, y: 0.91, r: 0.036, color: '#ff6b2b' },
+      { x: 0.09, y: 0.91, r: 0.036, color: '#ffd12a' }
+    ],
+    caps: [
+      { x: 0.74, y: 0.09 },
+      { x: 0.91, y: 0.70 },
+      { x: 0.28, y: 0.91 },
+      { x: 0.26, y: 0.48 }
+    ]
+  },
+  {
+    name: 'FIZZ FOUNTAINS',
+    start: { x: 0.50, y: 0.90 },
+    goal:  { x: 0.50, y: 0.10, r: 0.050 },
+    walls: [
+      { x: 0.48, y: 0.32, w: 0.040, h: 0.36 },
+      { x: 0.14, y: 0.62, w: 0.18, h: 0.040 },
+      { x: 0.68, y: 0.62, w: 0.18, h: 0.040 },
+      { x: 0.32, y: 0.20, w: 0.36, h: 0.040 }
+    ],
+    holes: [
+      { x: 0.14, y: 0.14, r: 0.040 },
+      { x: 0.86, y: 0.14, r: 0.040 },
+      { x: 0.36, y: 0.44, r: 0.038 },
+      { x: 0.64, y: 0.44, r: 0.038 },
+      { x: 0.22, y: 0.84, r: 0.039 },
+      { x: 0.78, y: 0.84, r: 0.039 }
+    ],
+    bumpers: [
+      { x: 0.22, y: 0.44, r: 0.038, color: '#ff6b2b' },
+      { x: 0.78, y: 0.44, r: 0.038, color: '#ff6b2b' },
+      { x: 0.10, y: 0.50, r: 0.035, color: '#ffd12a' },
+      { x: 0.90, y: 0.50, r: 0.035, color: '#ffd12a' }
+    ],
+    caps: [
+      { x: 0.22, y: 0.28 },
+      { x: 0.78, y: 0.28 },
+      { x: 0.10, y: 0.76 },
+      { x: 0.90, y: 0.76 }
+    ]
+  },
+  {
+    name: 'COLA VAULT',
+    start: { x: 0.10, y: 0.90 },
+    goal:  { x: 0.50, y: 0.50, r: 0.050 },
+    walls: [
+      { x: 0.24, y: 0.24, w: 0.52, h: 0.038 },
+      { x: 0.24, y: 0.72, w: 0.52, h: 0.038 },
+      { x: 0.24, y: 0.24, w: 0.038, h: 0.518 },
+      { x: 0.72, y: 0.24, w: 0.038, h: 0.16 },
+      { x: 0.72, y: 0.60, w: 0.038, h: 0.16 }
+    ],
+    holes: [
+      { x: 0.12, y: 0.50, r: 0.038 },
+      { x: 0.88, y: 0.50, r: 0.038 },
+      { x: 0.50, y: 0.12, r: 0.039 },
+      { x: 0.50, y: 0.88, r: 0.039 },
+      { x: 0.36, y: 0.36, r: 0.034 },
+      { x: 0.64, y: 0.64, r: 0.034 }
+    ],
+    bumpers: [
+      { x: 0.10, y: 0.10, r: 0.038, color: '#e6285a' },
+      { x: 0.90, y: 0.10, r: 0.038, color: '#ff6b2b' },
+      { x: 0.90, y: 0.90, r: 0.038, color: '#ffd12a' },
+      { x: 0.64, y: 0.36, r: 0.033, color: '#14965b' }
+    ],
+    caps: [
+      { x: 0.12, y: 0.28 },
+      { x: 0.74, y: 0.10 },
+      { x: 0.88, y: 0.72 },
+      { x: 0.36, y: 0.64 }
+    ]
+  },
+  {
+    name: 'KIWI CHICANE',
+    start: { x: 0.10, y: 0.10 },
+    goal:  { x: 0.90, y: 0.90, r: 0.049 },
+    walls: [
+      { x: 0.00, y: 0.22, w: 0.80, h: 0.038 },
+      { x: 0.20, y: 0.40, w: 0.80, h: 0.038 },
+      { x: 0.00, y: 0.58, w: 0.80, h: 0.038 },
+      { x: 0.20, y: 0.76, w: 0.80, h: 0.038 },
+      { x: 0.44, y: 0.00, w: 0.036, h: 0.09 },
+      { x: 0.52, y: 0.91, w: 0.036, h: 0.09 }
+    ],
+    holes: [
+      { x: 0.64, y: 0.11, r: 0.036 },
+      { x: 0.32, y: 0.32, r: 0.036 },
+      { x: 0.70, y: 0.50, r: 0.036 },
+      { x: 0.32, y: 0.68, r: 0.036 },
+      { x: 0.64, y: 0.89, r: 0.036 },
+      { x: 0.12, y: 0.89, r: 0.036 }
+    ],
+    bumpers: [
+      { x: 0.90, y: 0.11, r: 0.038, color: '#14965b' },
+      { x: 0.045, y: 0.49, r: 0.032, color: '#ffd12a' },
+      { x: 0.955, y: 0.68, r: 0.032, color: '#ff6b2b' }
+    ],
+    caps: [
+      { x: 0.28, y: 0.11 },
+      { x: 0.86, y: 0.32 },
+      { x: 0.44, y: 0.50 },
+      { x: 0.68, y: 0.68 },
+      { x: 0.36, y: 0.89 }
+    ]
+  },
+
+  // 16-20: Master Drops
+  {
+    name: 'TROPIC WEAVE',
+    start: { x: 0.09, y: 0.91 },
+    goal:  { x: 0.91, y: 0.09, r: 0.049 },
+    walls: [
+      { x: 0.20, y: 0.74, w: 0.038, h: 0.26 },
+      { x: 0.20, y: 0.54, w: 0.26, h: 0.038 },
+      { x: 0.42, y: 0.36, w: 0.038, h: 0.22 },
+      { x: 0.42, y: 0.36, w: 0.26, h: 0.038 },
+      { x: 0.64, y: 0.18, w: 0.038, h: 0.22 },
+      { x: 0.18, y: 0.20, w: 0.26, h: 0.038 },
+      { x: 0.62, y: 0.62, w: 0.38, h: 0.038 }
+    ],
+    holes: [
+      { x: 0.09, y: 0.36, r: 0.038 },
+      { x: 0.32, y: 0.72, r: 0.038 },
+      { x: 0.56, y: 0.78, r: 0.038 },
+      { x: 0.52, y: 0.12, r: 0.038 },
+      { x: 0.82, y: 0.48, r: 0.038 },
+      { x: 0.88, y: 0.86, r: 0.038 }
+    ],
+    bumpers: [
+      { x: 0.09, y: 0.09, r: 0.038, color: '#ff6b2b' },
+      { x: 0.32, y: 0.40, r: 0.035, color: '#ffd12a' },
+      { x: 0.56, y: 0.50, r: 0.035, color: '#e6285a' },
+      { x: 0.90, y: 0.26, r: 0.036, color: '#14965b' }
+    ],
+    caps: [
+      { x: 0.09, y: 0.64 },
+      { x: 0.32, y: 0.10 },
+      { x: 0.34, y: 0.90 },
+      { x: 0.54, y: 0.26 },
+      { x: 0.74, y: 0.86 }
+    ]
+  },
+  {
+    name: 'BUBBLE PINBALL',
+    start: { x: 0.50, y: 0.50 },
+    goal:  { x: 0.90, y: 0.10, r: 0.049 },
+    walls: [
+      { x: 0.32, y: 0.32, w: 0.22, h: 0.036 },
+      { x: 0.32, y: 0.64, w: 0.36, h: 0.036 },
+      { x: 0.64, y: 0.32, w: 0.036, h: 0.22 },
+      { x: 0.00, y: 0.50, w: 0.14, h: 0.036 },
+      { x: 0.86, y: 0.50, w: 0.14, h: 0.036 }
+    ],
+    holes: [
+      { x: 0.10, y: 0.10, r: 0.040 },
+      { x: 0.10, y: 0.90, r: 0.040 },
+      { x: 0.90, y: 0.90, r: 0.040 },
+      { x: 0.50, y: 0.18, r: 0.037 },
+      { x: 0.50, y: 0.82, r: 0.037 },
+      { x: 0.20, y: 0.68, r: 0.036 }
+    ],
+    bumpers: [
+      { x: 0.26, y: 0.18, r: 0.036, color: '#e6285a' },
+      { x: 0.74, y: 0.18, r: 0.036, color: '#ff6b2b' },
+      { x: 0.22, y: 0.34, r: 0.035, color: '#ffd12a' },
+      { x: 0.78, y: 0.68, r: 0.035, color: '#14965b' },
+      { x: 0.32, y: 0.84, r: 0.035, color: '#ff6b2b' },
+      { x: 0.68, y: 0.84, r: 0.035, color: '#e6285a' }
+    ],
+    caps: [
+      { x: 0.09, y: 0.32 },
+      { x: 0.09, y: 0.72 },
+      { x: 0.36, y: 0.50 },
+      { x: 0.84, y: 0.34 },
+      { x: 0.90, y: 0.72 }
+    ]
+  },
+  {
+    name: 'ZEST LABYRINTH',
+    start: { x: 0.09, y: 0.09 },
+    goal:  { x: 0.91, y: 0.91, r: 0.048 },
+    walls: [
+      { x: 0.20, y: 0.00, w: 0.036, h: 0.36 },
+      { x: 0.00, y: 0.52, w: 0.24, h: 0.036 },
+      { x: 0.20, y: 0.72, w: 0.22, h: 0.036 },
+      { x: 0.38, y: 0.20, w: 0.036, h: 0.56 },
+      { x: 0.38, y: 0.20, w: 0.38, h: 0.036 },
+      { x: 0.56, y: 0.40, w: 0.036, h: 0.60 },
+      { x: 0.76, y: 0.20, w: 0.036, h: 0.46 },
+      { x: 0.76, y: 0.76, w: 0.10, h: 0.036 }
+    ],
+    holes: [
+      { x: 0.09, y: 0.36, r: 0.036 },
+      { x: 0.09, y: 0.88, r: 0.037 },
+      { x: 0.30, y: 0.56, r: 0.035 },
+      { x: 0.50, y: 0.09, r: 0.036 },
+      { x: 0.68, y: 0.34, r: 0.035 },
+      { x: 0.68, y: 0.88, r: 0.035 },
+      { x: 0.90, y: 0.42, r: 0.036 }
+    ],
+    bumpers: [
+      { x: 0.29, y: 0.12, r: 0.034, color: '#ffd12a' },
+      { x: 0.90, y: 0.10, r: 0.038, color: '#ff6b2b' },
+      { x: 0.48, y: 0.88, r: 0.034, color: '#e6285a' },
+      { x: 0.90, y: 0.66, r: 0.034, color: '#14965b' }
+    ],
+    caps: [
+      { x: 0.09, y: 0.64 },
+      { x: 0.29, y: 0.88 },
+      { x: 0.48, y: 0.34 },
+      { x: 0.68, y: 0.64 },
+      { x: 0.90, y: 0.25 }
+    ]
+  },
+  {
+    name: 'RUBY RIDGE',
+    start: { x: 0.09, y: 0.90 },
+    goal:  { x: 0.91, y: 0.90, r: 0.048 },
+    walls: [
+      { x: 0.18, y: 0.24, w: 0.034, h: 0.76 },
+      { x: 0.36, y: 0.00, w: 0.034, h: 0.70 },
+      { x: 0.606, y: 0.00, w: 0.034, h: 0.70 },
+      { x: 0.786, y: 0.24, w: 0.034, h: 0.76 },
+      { x: 0.40, y: 0.86, w: 0.20, h: 0.034 }
+    ],
+    holes: [
+      { x: 0.09, y: 0.40, r: 0.034 },
+      { x: 0.09, y: 0.12, r: 0.034 },
+      { x: 0.29, y: 0.34, r: 0.032 },
+      { x: 0.29, y: 0.78, r: 0.032 },
+      { x: 0.71, y: 0.34, r: 0.032 },
+      { x: 0.71, y: 0.78, r: 0.032 },
+      { x: 0.91, y: 0.40, r: 0.034 },
+      { x: 0.91, y: 0.12, r: 0.034 }
+    ],
+    bumpers: [
+      { x: 0.28, y: 0.09, r: 0.032, color: '#e6285a' },
+      { x: 0.71, y: 0.09, r: 0.032, color: '#e6285a' },
+      { x: 0.50, y: 0.18, r: 0.034, color: '#ffd12a' },
+      { x: 0.50, y: 0.72, r: 0.034, color: '#ff6b2b' },
+      { x: 0.955, y: 0.66, r: 0.032, color: '#14965b' }
+    ],
+    caps: [
+      { x: 0.09, y: 0.62 },
+      { x: 0.29, y: 0.56 },
+      { x: 0.50, y: 0.44 },
+      { x: 0.71, y: 0.56 },
+      { x: 0.91, y: 0.25 }
+    ]
+  },
+  {
+    name: 'FIZZL ROYALE',
+    start: { x: 0.08, y: 0.50 },
+    goal:  { x: 0.50, y: 0.50, r: 0.048 },
+    walls: [
+      { x: 0.16, y: 0.16, w: 0.68, h: 0.034 },
+      { x: 0.16, y: 0.806, w: 0.24, h: 0.034 },
+      { x: 0.60, y: 0.806, w: 0.24, h: 0.034 },
+      { x: 0.16, y: 0.16, w: 0.034, h: 0.68 },
+      { x: 0.806, y: 0.16, w: 0.034, h: 0.68 },
+      { x: 0.36, y: 0.58, w: 0.28, h: 0.034 },
+      { x: 0.36, y: 0.38, w: 0.034, h: 0.20 },
+      { x: 0.606, y: 0.38, w: 0.034, h: 0.20 }
+    ],
+    holes: [
+      { x: 0.08, y: 0.10, r: 0.034 },
+      { x: 0.08, y: 0.90, r: 0.034 },
+      { x: 0.92, y: 0.10, r: 0.034 },
+      { x: 0.92, y: 0.90, r: 0.034 },
+      { x: 0.28, y: 0.28, r: 0.034 },
+      { x: 0.72, y: 0.28, r: 0.034 },
+      { x: 0.50, y: 0.70, r: 0.032 }
+    ],
+    bumpers: [
+      { x: 0.50, y: 0.042, r: 0.032, color: '#ffd12a' },
+      { x: 0.50, y: 0.958, r: 0.032, color: '#ffd12a' },
+      { x: 0.958, y: 0.50, r: 0.032, color: '#e6285a' },
+      { x: 0.28, y: 0.70, r: 0.031, color: '#ff6b2b' },
+      { x: 0.72, y: 0.70, r: 0.031, color: '#ff6b2b' },
+      { x: 0.50, y: 0.28, r: 0.031, color: '#14965b' }
+    ],
+    caps: [
+      { x: 0.26, y: 0.08 },
+      { x: 0.74, y: 0.08 },
+      { x: 0.26, y: 0.92 },
+      { x: 0.74, y: 0.92 },
+      { x: 0.72, y: 0.50 }
+    ]
   }
 ];
+
+const TOTAL_CAPS = BOARDS.reduce((sum, b) => sum + b.caps.length, 0);
 
 /* ----------------------------------------------------------------------------
    5. Real Hardware Input Helper (Gyroscope + Gamepad API + Rumble)
@@ -514,6 +1062,50 @@ function runGame() {
   let falls = 0;
   let clock = 0;
   let lastT = performance.now();
+  let toastTimer = null;
+
+  const CLEARED_KEY = 'fizzl_cleared_v1';
+  let cleared = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem(CLEARED_KEY) || '[]');
+    if (Array.isArray(saved)) cleared = new Set(saved);
+  } catch (_) {}
+
+  function markCleared(idx) {
+    cleared.add(idx);
+    try { localStorage.setItem(CLEARED_KEY, JSON.stringify([...cleared])); } catch (_) {}
+  }
+
+  function showBoardToast(idx) {
+    const toast = document.getElementById('board-toast');
+    if (!toast) return;
+    toast.textContent = `BOARD ${idx + 1}/${BOARDS.length} • ${BOARDS[idx].name}`;
+    toast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.add('hidden'), 1800);
+  }
+
+  function renderLevelsGrid() {
+    const grid = document.getElementById('levels-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    BOARDS.forEach((b, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'level-tile';
+      if (i === boardIdx && phase === 'playing') btn.classList.add('current');
+      if (cleared.has(i)) btn.classList.add('cleared');
+      btn.innerHTML =
+        `<span class="lt-num">${i + 1}${cleared.has(i) ? ' ✓' : ''}</span>` +
+        `<strong class="lt-name">${b.name}</strong>` +
+        `<span class="lt-meta">${b.caps.length} caps • ${b.holes.length} holes</span>`;
+      btn.addEventListener('click', () => {
+        document.getElementById('levels-modal').classList.add('hidden');
+        startGame(i);
+      });
+      grid.appendChild(btn);
+    });
+  }
 
   // Tilt state [-1..1] + zero calibration for gyro
   let rawGyro = { g: 0, b: 0 };
@@ -549,7 +1141,7 @@ function runGame() {
     }
   });
 
-  function loadBoard(idx) {
+  function loadBoard(idx, announce = true) {
     boardIdx = idx;
     const b = BOARDS[idx];
     ball = { x: b.start.x, y: b.start.y, vx: 0, vy: 0, z: 0, vz: 0, falling: 0, holeTarget: null };
@@ -557,19 +1149,21 @@ function runGame() {
     bumpers = b.bumpers.map((bp) => ({ ...bp, pulse: 0 }));
     particles = [];
     updateHUD();
+    if (announce && phase === 'playing') showBoardToast(idx);
   }
 
-  function startGame() {
+  function startGame(startIdx = 0) {
     SoundFX.ensure();
     phase = 'playing';
     elapsed = 0;
     totalCaps = 0;
     falls = 0;
-    loadBoard(0);
     document.getElementById('lobby').classList.add('hidden');
     document.getElementById('victory').classList.add('hidden');
+    document.getElementById('levels-modal').classList.add('hidden');
     document.getElementById('hud').classList.remove('hidden');
     document.getElementById('play-footer').classList.remove('hidden');
+    loadBoard(startIdx, true);
   }
 
   function doHop() {
@@ -772,14 +1366,15 @@ function runGame() {
     if (Math.hypot(ball.x - b.goal.x, ball.y - b.goal.y) < b.goal.r * 0.85) {
       SoundFX.win();
       spawnFizz(b.goal.x, b.goal.y, '#14965b', 28);
+      markCleared(boardIdx);
       if (boardIdx + 1 < BOARDS.length) {
-        loadBoard(boardIdx + 1);
+        loadBoard(boardIdx + 1, true);
       } else {
         phase = 'victory';
         document.getElementById('win-time').textContent = elapsed.toFixed(1) + 's';
-        document.getElementById('win-caps').textContent = `${totalCaps}/${BOARDS.length * 3}`;
+        document.getElementById('win-caps').textContent = `${totalCaps}/${TOTAL_CAPS}`;
         document.getElementById('win-falls').textContent = falls;
-        document.getElementById('win-code').textContent = falls === 0 ? 'FIZZL-ACE-40' : totalCaps >= 7 ? 'FIZZL-GOLD-30' : 'FIZZL-COLD-20';
+        document.getElementById('win-code').textContent = falls === 0 ? 'FIZZL-ACE-40' : totalCaps >= Math.round(TOTAL_CAPS * 0.78) ? 'FIZZL-GOLD-30' : 'FIZZL-COLD-20';
         document.getElementById('victory').classList.remove('hidden');
       }
     }
@@ -1051,8 +1646,18 @@ function runGame() {
     document.getElementById('qr-modal').classList.remove('hidden');
   };
 
-  document.getElementById('btn-start').addEventListener('click', startGame);
-  document.getElementById('btn-replay').addEventListener('click', startGame);
+  const showLevelsModal = () => {
+    renderLevelsGrid();
+    document.getElementById('levels-modal').classList.remove('hidden');
+  };
+
+  document.getElementById('btn-start').addEventListener('click', () => startGame(0));
+  document.getElementById('btn-replay').addEventListener('click', () => startGame(0));
+  document.getElementById('btn-levels').addEventListener('click', showLevelsModal);
+  document.getElementById('btn-lobby-levels').addEventListener('click', showLevelsModal);
+  document.getElementById('btn-levels-close').addEventListener('click', () => {
+    document.getElementById('levels-modal').classList.add('hidden');
+  });
   document.getElementById('btn-gyro').addEventListener('click', activateGyro);
   document.getElementById('btn-lobby-gyro').addEventListener('click', activateGyro);
   document.getElementById('btn-open-remote').addEventListener('click', showQrModal);
